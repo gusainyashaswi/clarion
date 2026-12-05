@@ -24,3 +24,8 @@ test("reports each invalid variable on its own line", () => {
     /^NODE_ENV: .+\nPORT: .+$/,
   );
 });
+
+test("accepts supported log levels and rejects unsupported levels", () => {
+  expect(loadEnv({ LOG_LEVEL: "warn" }).LOG_LEVEL).toBe("warn");
+  expect(() => loadEnv({ LOG_LEVEL: "verbose" })).toThrow(/^LOG_LEVEL:/);
+});
