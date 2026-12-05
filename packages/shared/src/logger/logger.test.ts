@@ -1,6 +1,7 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createLogger } from "../index.js";
 
+beforeEach(() => vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion"));
 afterEach(() => vi.unstubAllEnvs());
 
 test("uses LOG_LEVEL when it is set", () => {

@@ -1,8 +1,11 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { runReadinessChecks, type HealthCheck } from "../src/health/index.js";
 import { createApp } from "../src/index.js";
+
+beforeEach(() => vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion"));
+afterEach(() => vi.unstubAllEnvs());
 
 async function request(path: string, healthChecks: HealthCheck[] = []) {
   const server = createServer(createApp({ healthChecks })).listen(0, "127.0.0.1");

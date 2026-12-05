@@ -1,1 +1,1 @@
-export const placeholder = true;
+export { checkDatabaseConnection, prisma } from "./client.js";
