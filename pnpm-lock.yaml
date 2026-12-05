@@ -17,6 +17,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@clarion/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@clarion/shared':
         specifier: workspace:*
         version: link:../../packages/shared
