@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | 0 | Foundation | Complete | 2026-12-05 |
 | 1 | Database | Complete | 2026-12-06 |
-| 2 | Authentication | Not started | |
+| 2 | Authentication | Complete | 2026-12-06 |
 | 3 | Gmail integration | Not started | |
 | 4 | Message processing | Not started | |
 | 5 | AI intelligence | Not started | |
@@ -47,9 +47,27 @@ code 1. The worker started independently and exited with code 0 on SIGTERM.
 
 The remaining tables are scheduled in their respective stages in [DATABASE.md](DATABASE.md).
 
+## Stage 2 · Authentication
+
+| Task | Scope | Commit reference | Status |
+| --- | --- | --- | --- |
+| 2.1 | Add user registration | `87df0d0` | Complete |
+| 2.2 | Add login, sessions, logout, and current user | `8c80803` | Complete |
+| 2.3 | Connect Google accounts with OAuth | `d8cf8c1` | Complete |
+| 2.3.1 | Add the development test page | `b7e5f67` | Complete |
+| 2.4 | List, disconnect, and refresh Google accounts | `b867ceb` | Complete |
+| 2.5 | Verify a fresh clone and document Google accounts | not found (this commit) | Complete |
+
+A fresh clone of `main` at `b867ceb` passed frozen installation, build,
+typecheck, and all 113 tests with no skips. Development and production API
+smoke checks passed, the worker exited cleanly on SIGTERM, and invalid `PORT`
+configuration was rejected.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
 - Stage 11 must start Gmail restricted-scope verification before production.
 - The readiness runner's logger argument is optional. The HTTP route passes the API logger.
 - Message ownership is a known gap until Stage 3. The service layer must verify that a message's user matches its source owner.
+- Google refresh tokens for external Testing-mode apps with Gmail scopes expire after about seven days. Reconnect to renew access. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+- Developer-run live Google disconnect and reconnect are not yet confirmed. Automated revocation and reconnect checks use mocked Google responses.

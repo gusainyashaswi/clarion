@@ -24,6 +24,8 @@ pnpm db:generate
 | `source_spaces` | Provider spaces within a source |
 | `messages` | Normalized plain-text messages scoped to a user and source |
 | `message_attachments` | Attachment metadata associated with a message |
+| `connected_accounts` | A user's Google connection, linked source, granted scopes, and connection status |
+| `oauth_credentials` | The encrypted refresh token and encryption key version for a connected account |
 
 ## Relationships
 
@@ -37,6 +39,9 @@ pnpm db:generate
 | `messages.source_id` | `sources.id` | Cascade |
 | `messages.source_space_id` | `source_spaces.id` | Set null |
 | `message_attachments.message_id` | `messages.id` | Cascade |
+| `connected_accounts.user_id` | `users.id` | Cascade |
+| `connected_accounts.source_id` | `sources.id` | Cascade |
+| `oauth_credentials.connected_account_id` | `connected_accounts.id` | Cascade |
 
 ## Constraints
 
@@ -54,6 +59,11 @@ pnpm db:generate
 | `sources_user_id_provider_external_account_id_key` | One connection per user, provider, and external account |
 | `source_spaces_source_id_external_space_id_key` | One row per external space within a source |
 | `messages_source_id_external_id_key` | One row per external message within a source |
+| `connected_accounts_pkey` | One row per connected account ID |
+| `connected_accounts_source_id_key` | At most one connected account per linked source |
+| `connected_accounts_user_id_provider_external_account_id_key` | One connection per user, provider, and external account |
+| `oauth_credentials_pkey` | One row per credential ID |
+| `oauth_credentials_connected_account_id_key` | At most one credential row per connected account |
 
 `messages.recipients` is `NOT NULL` and defaults to an empty text array.
 
@@ -70,7 +80,6 @@ layer and test it.
 
 | Tables | Planned stage |
 | --- | --- |
-| `connected_accounts`, `oauth_credentials` | Stage 2 |
 | `sync_jobs`, `sync_checkpoints` | Stage 3 |
 | `categories`, `message_categories` | Stage 4 or 5, whichever first needs them |
 | `ai_processing_logs`, `ai_extractions` | Stage 5 |
@@ -84,6 +93,7 @@ layer and test it.
 2. `20261205195940_init_sources`
 3. `20261205200353_init_messages`
 4. `20261205200705_require_message_recipients`
+5. `20261205204548_init_connected_accounts`
 
 ## Local reset
 
