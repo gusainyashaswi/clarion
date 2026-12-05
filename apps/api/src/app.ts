@@ -4,6 +4,7 @@ import express from "express";
 import { z } from "zod";
 import { errorHandler, notFoundHandler } from "./errors/error-handler.js";
 import { runReadinessChecks, type HealthCheck } from "./health/index.js";
+import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 
 export function createApp({ healthChecks = [] }: { healthChecks?: HealthCheck[] } = {}): express.Express {
@@ -46,6 +47,7 @@ export function createApp({ healthChecks = [] }: { healthChecks?: HealthCheck[] 
   }
 
   app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/accounts", accountsRouter);
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

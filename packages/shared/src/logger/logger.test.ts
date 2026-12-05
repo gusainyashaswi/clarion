@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { oauthTestEnv } from "../../../../tests/oauth-env.mjs";
 import { createLogger } from "../index.js";
 
-beforeEach(() => vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion"));
+beforeEach(() => {
+  vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion");
+  for (const [name, value] of Object.entries(oauthTestEnv)) {
+    vi.stubEnv(name, value);
+  }
+});
 afterEach(() => vi.unstubAllEnvs());
 
 test("uses LOG_LEVEL when it is set", () => {

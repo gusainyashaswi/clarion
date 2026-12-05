@@ -33,6 +33,8 @@ export function errorHandler(
   if (err instanceof AppError) {
     if (err.code === "INVALID_CREDENTIALS") {
       logger.warn("Login failed");
+    } else if (err.code.startsWith("OAUTH_")) {
+      logger.warn(err.code);
     } else {
       logger.warn({ err }, "Application error");
     }
