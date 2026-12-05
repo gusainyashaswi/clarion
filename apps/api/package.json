@@ -11,7 +11,8 @@
   "types": "dist/index.d.ts",
   "dependencies": {
     "@clarion/shared": "workspace:*",
-    "express": "^5.0.0"
+    "express": "^5.0.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.0"
