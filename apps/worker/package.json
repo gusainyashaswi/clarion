@@ -7,5 +7,8 @@
     "start": "node dist/worker.js"
   },
   "main": "dist/index.js",
-  "types": "dist/index.d.ts"
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@clarion/shared": "workspace:*"
+  }
 }
