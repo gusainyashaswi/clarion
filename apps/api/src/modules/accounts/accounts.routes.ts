@@ -1,7 +1,10 @@
 import { Router } from "express";
+import { z } from "zod";
 import { AppError } from "../../errors/app-error.js";
 import { requireSession } from "../auth/require-session.js";
-import { completeGoogleConnect, invalidOAuthState, startGoogleConnect } from "./accounts.service.js";
+import {
+  completeGoogleConnect, disconnectAccount, invalidOAuthState, listConnectedAccounts, startGoogleConnect,
+} from "./accounts.service.js";
 import { clearOAuthCookie, readOAuthCookie, setOAuthCookie } from "./oauth-state.js";
 
 export const accountsRouter: Router = Router();
@@ -32,4 +35,15 @@ accountsRouter.get("/google/callback", (request, response, next) => {
   });
   request.app.locals.logger.info({ accountId: account.id }, "Google account connected");
   response.json({ account });
+});
+
+accountsRouter.get("/", requireSession, async (_request, response) => {
+  const accounts = await listConnectedAccounts(response.locals.user.id);
+  response.json({ accounts });
+});
+
+accountsRouter.delete("/:id", requireSession, async (request, response) => {
+  const id = z.uuid().parse(request.params.id);
+  await disconnectAccount(response.locals.user.id, id, new Date());
+  response.status(204).end();
 });

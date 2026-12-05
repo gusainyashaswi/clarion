@@ -78,3 +78,63 @@ export async function fetchGoogleProfile(accessToken: string, fetcher: typeof fe
   }
   throw new AppError("Google profile lookup failed", 502, "OAUTH_PROFILE_FAILED", true);
 }
+
+const revocationEndpoint = "https://oauth2.googleapis.com/revoke";
+const refreshedTokenSchema = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().int().positive(),
+});
+
+export async function revokeGoogleToken(token: string, fetchImpl: typeof fetch = globalThis.fetch): Promise<void> {
+  try {
+    const response = await fetchImpl(revocationEndpoint, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }),
+      redirect: "error",
+    });
+    if (response.ok) {
+      return;
+    }
+    if (response.status === 400) {
+      const result = z.object({
+        error: z.string(),
+        error_description: z.string().optional(),
+      }).safeParse(await response.json());
+      if (result.success && (
+        result.data.error === "invalid_token" ||
+        (result.data.error === "invalid_request" &&
+          result.data.error_description === "Token expired or revoked")
+      )) {
+        return;
+      }
+    }
+  } catch {
+    // Never propagate errors that may contain the request body or token.
+  }
+  throw new AppError("Google token revocation failed", 502, "REVOCATION_FAILED", true);
+}
+
+export async function refreshAccessToken(refreshToken: string, fetchImpl: typeof fetch = globalThis.fetch) {
+  const env = loadEnv();
+  try {
+    const response = await fetchImpl(tokenEndpoint, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }),
+      redirect: "error",
+    });
+    if (response.ok) {
+      const token = refreshedTokenSchema.parse(await response.json());
+      return { accessToken: token.access_token, expiresInSeconds: token.expires_in };
+    }
+  } catch {
+    // Never propagate upstream credential data.
+  }
+  throw new AppError("Google token refresh failed", 502, "OAUTH_REFRESH_FAILED", true);
+}

@@ -66,7 +66,12 @@
     :focus-visible { outline: .18rem solid #975600; outline-offset: .18rem; }
     .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
     .secondary { background: #fff; color: #17483f; }
-    #result { margin: 0; overflow-wrap: anywhere; }
+    #result, #accounts-status { margin: 0; overflow-wrap: anywhere; }
+    #accounts { list-style: none; margin: 0; padding: 0; }
+    #accounts li + li { border-top: 1px solid #c8d7d9; padding-top: .75rem; margin-top: .75rem; }
+    #accounts li { overflow-wrap: anywhere; }
+    #accounts p { margin: .3rem 0; }
+    #accounts button { margin-top: .4rem; }
 
     @media (max-width: 32rem) { form { grid-template-columns: 1fr; } }
   </style>
@@ -107,6 +112,12 @@
     </div>
 
     <section>
+      <h2>Connected accounts</h2>
+      <p id="accounts-status" role="status">Checking connected accounts…</p>
+      <ul id="accounts"></ul>
+    </section>
+
+    <section>
       <h2>Last result</h2>
       <p id="result" role="status">No actions yet.</p>
     </section>
@@ -115,6 +126,9 @@
   <script>
     const session = document.querySelector("#session");
     const result = document.querySelector("#result");
+    const accounts = document.querySelector("#accounts");
+    const accountsStatus = document.querySelector("#accounts-status");
+    let accountsRequest = 0;
 
     async function api(path, options) {
       const response = await fetch(path, { ...options, credentials: "same-origin" });
@@ -139,6 +153,54 @@
       }
     }
 
+    async function refreshAccounts() {
+      const request = ++accountsRequest;
+      accounts.replaceChildren();
+      accountsStatus.textContent = "Checking connected accounts…";
+      try {
+        const { response, body } = await api("/api/v1/accounts");
+        if (request !== accountsRequest) {
+          return;
+        }
+        if (response.status === 401) {
+          accountsStatus.textContent = "Log in to see connected accounts.";
+          return;
+        }
+        if (!response.ok || !Array.isArray(body?.accounts)) {
+          accountsStatus.textContent = "Could not load connected accounts.";
+          return;
+        }
+        accountsStatus.textContent = body.accounts.length ? "" : "No connected accounts.";
+        for (const account of body.accounts) {
+          const item = document.createElement("li");
+          const email = document.createElement("strong");
+          email.textContent = account.email;
+          const status = document.createElement("p");
+          status.textContent = `Status: ${account.status}`;
+          const scopes = document.createElement("p");
+          scopes.textContent = `Scopes: ${account.grantedScopes.join(", ")}`;
+          item.append(email, status, scopes);
+          if (account.status === "active") {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary";
+            button.textContent = "Disconnect";
+            button.addEventListener("click", () => {
+              void runAction(button, `/api/v1/accounts/${encodeURIComponent(account.id)}`,
+                { method: "DELETE" }, "Disconnected", true);
+            });
+            item.append(button);
+          }
+          accounts.append(item);
+        }
+      } catch {
+        if (request === accountsRequest) {
+          accounts.replaceChildren();
+          accountsStatus.textContent = "Could not load connected accounts.";
+        }
+      }
+    }
+
     async function runAction(button, path, options, success, checkSession) {
       button.disabled = true;
       try {
@@ -154,7 +216,7 @@
         result.textContent = "Could not complete the request.";
       } finally {
         if (checkSession) {
-          await refreshSession();
+          await Promise.all([refreshSession(), refreshAccounts()]);
         }
         button.disabled = false;
       }
@@ -179,7 +241,10 @@
       void runAction(logout, "/api/v1/auth/logout", { method: "POST" }, "Logged out", true);
     });
 
-    void refreshSession();
+    window.addEventListener("pageshow", () => {
+      void refreshSession();
+      void refreshAccounts();
+    });
   </script>
 </body>
 </html>
