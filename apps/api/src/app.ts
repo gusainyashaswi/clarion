@@ -3,10 +3,10 @@ import { createLogger } from "@clarion/shared";
 import express from "express";
 import { z } from "zod";
 import { errorHandler, notFoundHandler } from "./errors/error-handler.js";
+import { runReadinessChecks, type HealthCheck } from "./health/index.js";
 
-export function createApp(
-  logger: ReturnType<typeof createLogger> = createLogger({ name: "api" }),
-): express.Express {
+export function createApp({ healthChecks = [] }: { healthChecks?: HealthCheck[] } = {}): express.Express {
+  const logger = createLogger({ name: "api" });
   const app = express();
   app.locals.logger = logger;
   app.use((request, response, next) => {
@@ -25,6 +25,13 @@ export function createApp(
   app.use(express.json());
   app.get("/health", (_request, response) => {
     response.status(200).json({ status: "ok" });
+  });
+  app.get("/ready", async (_request, response) => {
+    const { ready, checks } = await runReadinessChecks(healthChecks, undefined, logger);
+    response.status(ready ? 200 : 503).json({
+      status: ready ? "ready" : "not_ready",
+      checks,
+    });
   });
   if (app.get("env") === "test") {
     const testBodySchema = z.object({ name: z.string() });
