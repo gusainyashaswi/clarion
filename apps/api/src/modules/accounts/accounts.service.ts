@@ -2,9 +2,13 @@ import { timingSafeEqual } from "node:crypto";
 import { loadEnv } from "@clarion/shared";
 import { z } from "zod";
 import { AppError } from "../../errors/app-error.js";
-import { upsertGoogleAccount } from "./accounts.repository.js";
+import {
+  findAccountForUser, listAccountsForUser, loadEncryptedRefreshToken, markAccountDisconnected,
+  upsertGoogleAccount,
+} from "./accounts.repository.js";
 import {
   buildAuthorizationUrl, exchangeCodeForTokens, fetchGoogleProfile, gmailReadonlyScope,
+  refreshAccessToken, revokeGoogleToken,
 } from "./google-oauth.js";
 import {
   codeChallengeFromVerifier, generateCodeVerifier, generateState, oauthStateLifetimeMs,
@@ -79,4 +83,55 @@ export async function completeGoogleConnect({
     // Prisma errors can include write arguments. Never propagate credential data.
     throw new AppError("Could not save Google account", 500, "OAUTH_STORAGE_FAILED", false);
   }
+}
+
+export async function listConnectedAccounts(userId: string) {
+  return listAccountsForUser(userId);
+}
+
+async function requireOwnedAccount(userId: string, accountId: string) {
+  const account = await findAccountForUser(userId, accountId);
+  if (!account) {
+    throw new AppError("Connected account not found", 404, "ACCOUNT_NOT_FOUND", true);
+  }
+  return account;
+}
+
+async function readRefreshToken(accountId: string) {
+  try {
+    const ciphertext = await loadEncryptedRefreshToken(accountId);
+    if (ciphertext) {
+      const key = Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64");
+      return { ciphertext, refreshToken: decryptToken(ciphertext, key) };
+    }
+  } catch {
+    // Stored credentials and decryption errors must not reach the logs.
+  }
+  throw new AppError("Stored credential could not be read", 500, "CREDENTIAL_UNREADABLE", false);
+}
+
+export async function disconnectAccount(userId: string, accountId: string, now: Date): Promise<void> {
+  const account = await requireOwnedAccount(userId, accountId);
+  if (account.status === "disconnected") {
+    return;
+  }
+
+  const { ciphertext, refreshToken } = await readRefreshToken(account.id);
+  await revokeGoogleToken(refreshToken);
+  try {
+    await markAccountDisconnected(account.id, now, ciphertext);
+  } catch {
+    throw new AppError("Could not update the disconnected account", 500, "OAUTH_STORAGE_FAILED", false);
+  }
+}
+
+export async function getFreshAccessToken(userId: string, accountId: string, now: Date) {
+  const account = await requireOwnedAccount(userId, accountId);
+  if (account.status !== "active") {
+    throw new AppError("Connected account is inactive", 409, "ACCOUNT_INACTIVE", true);
+  }
+
+  const { refreshToken } = await readRefreshToken(account.id);
+  const { accessToken, expiresInSeconds } = await refreshAccessToken(refreshToken);
+  return { accessToken, expiresAt: new Date(now.getTime() + expiresInSeconds * 1000) };
 }
