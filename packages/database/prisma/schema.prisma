@@ -19,6 +19,7 @@ model User {
   updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   profile      UserProfile?
   sessions     Session[]
+  sources      Source[]
 
   @@map("users")
 }
@@ -45,4 +46,48 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+enum SourceProvider {
+  gmail
+  google_chat
+}
+
+enum SourceStatus {
+  active
+  disconnected
+  error
+}
+
+model Source {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  provider          SourceProvider
+  /// Never look up a source by this ID alone. It is not unique across users.
+  externalAccountId String         @map("external_account_id")
+  displayName       String?        @map("display_name")
+  status            SourceStatus   @default(active)
+  lastSyncedAt      DateTime?      @map("last_synced_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spaces            SourceSpace[]
+
+  @@unique([userId, provider, externalAccountId])
+  @@index([userId])
+  @@map("sources")
+}
+
+model SourceSpace {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceId        String   @map("source_id") @db.Uuid
+  externalSpaceId String   @map("external_space_id")
+  displayName     String?  @map("display_name")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  source          Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, externalSpaceId])
+  @@index([sourceId])
+  @@map("source_spaces")
 }
