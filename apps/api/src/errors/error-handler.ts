@@ -31,7 +31,11 @@ export function errorHandler(
 
   const logger: ReturnType<typeof createLogger> = request.app.locals.logger;
   if (err instanceof AppError) {
-    logger.warn({ err }, "Application error");
+    if (err.code === "INVALID_CREDENTIALS") {
+      logger.warn("Login failed");
+    } else {
+      logger.warn({ err }, "Application error");
+    }
     response.status(err.statusCode).json({
       error: { code: err.code, message: err.expose ? err.message : internalMessage },
     });
