@@ -1,1 +1,1 @@
-export const placeholder = true;
+export { createApp } from "./app.js";
