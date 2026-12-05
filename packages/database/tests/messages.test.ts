@@ -61,6 +61,38 @@ describe.skipIf(!hasDatabaseUrl)(
       expect(second).toMatchObject({ recipients, sourceSpaceId: null, content: "" });
     });
 
+    test("rejects an explicit SQL NULL for recipients", async () => {
+      const user = await createUser();
+      const source = await createSource(user.id);
+      const data = messageData(source);
+
+      await expect(prisma.$executeRaw`
+        INSERT INTO messages (user_id, source_id, external_id, sender, recipients, content, sent_at)
+        VALUES (
+          ${data.userId}::uuid, ${data.sourceId}::uuid, ${data.externalId},
+          ${data.sender}, NULL, ${data.content}, ${data.sentAt}
+        )
+      `).rejects.toMatchObject({
+        code: "P2010",
+        meta: { driverAdapterError: { cause: { originalCode: "23502" } } },
+      });
+    });
+
+    test("stores an empty array when SQL omits recipients", async () => {
+      const user = await createUser();
+      const source = await createSource(user.id);
+      const data = messageData(source);
+
+      await expect(prisma.$queryRaw`
+        INSERT INTO messages (user_id, source_id, external_id, sender, content, sent_at)
+        VALUES (
+          ${data.userId}::uuid, ${data.sourceId}::uuid, ${data.externalId},
+          ${data.sender}, ${data.content}, ${data.sentAt}
+        )
+        RETURNING recipients
+      `).resolves.toEqual([{ recipients: [] }]);
+    });
+
     test("rejects duplicate external IDs within the same source", async () => {
       const user = await createUser();
       const source = await createSource(user.id);
