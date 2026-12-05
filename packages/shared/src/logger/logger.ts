@@ -30,7 +30,7 @@ function loggingEnv() {
     return loadEnv();
   } catch {
     // Keep a JSON logger available to report invalid startup configuration.
-    return loadEnv({ NODE_ENV: "production" });
+    return { NODE_ENV: "production", LOG_LEVEL: undefined } as const;
   }
 }
 

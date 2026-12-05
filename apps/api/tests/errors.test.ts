@@ -2,10 +2,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { createLogger } from "@clarion/shared";
 import express from "express";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { errorHandler } from "../src/errors/error-handler.js";
 import { createApp } from "../src/index.js";
 
+beforeEach(() => vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion"));
 afterEach(() => vi.unstubAllEnvs());
 
 async function request(

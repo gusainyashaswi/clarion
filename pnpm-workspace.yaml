@@ -5,3 +5,8 @@ packages:
 # Expose the existing Vitest runner to workspace packages.
 publicHoistPattern:
   - vitest
+
+# Prisma's CLI and engine installer are needed for client generation.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
