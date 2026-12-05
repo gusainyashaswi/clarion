@@ -1,6 +1,7 @@
 import type { createLogger } from "@clarion/shared";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ZodError } from "zod";
+import { SyncRunError } from "../modules/sync/sync.service.js";
 import { AppError, notFound } from "./app-error.js";
 
 const internalMessage = "Internal server error";
@@ -31,7 +32,9 @@ export function errorHandler(
 
   const logger: ReturnType<typeof createLogger> = request.app.locals.logger;
   if (err instanceof AppError) {
-    if (err.code === "INVALID_CREDENTIALS") {
+    if (err instanceof SyncRunError) {
+      logger.warn({ runId: err.runId, errorCode: err.code }, "Initial sync failed");
+    } else if (err.code === "INVALID_CREDENTIALS") {
       logger.warn("Login failed");
     } else if (err.code.startsWith("OAUTH_") ||
                err.code === "REVOCATION_FAILED" || err.code === "CREDENTIAL_UNREADABLE") {

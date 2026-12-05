@@ -1,0 +1,147 @@
+import type { NormalizedMessage } from "@clarion/shared";
+import { AppError } from "../../errors/app-error.js";
+
+type Client = typeof import("@clarion/database").prisma;
+type SyncStore = Pick<Client, "message" | "syncRun" | "syncCheckpoint" | "$queryRaw">;
+
+export interface SyncMessageRow extends Pick<NormalizedMessage,
+  "externalId" | "conversationId" | "sender" | "recipients" | "subject" | "content" | "metadata"> {
+  userId: string;
+  sourceId: string;
+  sourceSpaceId: null;
+  sentAt: Date;
+}
+
+const runFields = {
+  id: true, status: true, trigger: true, startedAt: true, finishedAt: true,
+  messagesFetched: true, messagesStored: true,
+} as const;
+
+export async function findActiveGmailAccountForUser(userId: string, accountId: string) {
+  const { prisma } = await import("@clarion/database");
+  return prisma.connectedAccount.findUnique({
+    where: {
+      id: accountId, userId, status: "active", provider: "gmail",
+      source: { is: { userId, provider: "gmail", status: "active" } },
+    },
+    select: {
+      id: true, userId: true, source: { select: { id: true } },
+      syncCheckpoint: { select: { initialSyncCompletedAt: true } },
+    },
+  });
+}
+
+export async function createSyncRun(data: {
+  connectedAccountId: string; userId: string; trigger: "manual"; startedAt: Date;
+}) {
+  const { prisma } = await import("@clarion/database");
+  return prisma.syncRun.create({ data: { ...data, status: "running" }, select: { id: true } });
+}
+
+interface FinishRun {
+  runId: string;
+  status: "succeeded" | "failed";
+  finishedAt: Date;
+  messagesFetched: number;
+  messagesStored: number;
+  errorCode: string | null;
+}
+
+export async function finishSyncRun({ runId, ...data }: FinishRun, store?: SyncStore) {
+  const database = store ?? (await import("@clarion/database")).prisma;
+  return database.syncRun.update({ where: { id: runId }, data, select: runFields });
+}
+
+export async function existingExternalIds(sourceId: string, externalIds: string[]): Promise<Set<string>> {
+  const { prisma } = await import("@clarion/database");
+  const rows = await prisma.message.findMany({
+    where: { sourceId, externalId: { in: externalIds } },
+    select: { externalId: true },
+  });
+  return new Set(rows.map(({ externalId }) => externalId));
+}
+
+export async function insertMessagesIfAbsent(rows: SyncMessageRow[], store?: SyncStore): Promise<number> {
+  if (!rows.length) {
+    return 0;
+  }
+  if (!store) {
+    const { prisma } = await import("@clarion/database");
+    return prisma.$transaction((transaction) => insertMessagesIfAbsent(rows, transaction));
+  }
+
+  const sourceIds = [...new Set(rows.map(({ sourceId }) => sourceId))];
+  // Hold source ownership stable until the insert transaction commits.
+  const sources = await store.$queryRaw<{ id: string; user_id: string }[]>`
+    SELECT id, user_id FROM sources
+    WHERE id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(sourceIds)}::jsonb))
+    ORDER BY id
+    FOR SHARE
+  `;
+  const owners = new Map(sources.map(({ id, user_id }) => [id, user_id]));
+  if (rows.some(({ sourceId, userId }) => owners.get(sourceId) !== userId)) {
+    throw new Error("Message user does not match the source owner");
+  }
+
+  const { count } = await store.message.createMany({ data: rows, skipDuplicates: true });
+  return count;
+}
+
+interface SyncCheckpoint {
+  connectedAccountId: string;
+  lastHistoryId: string | null;
+  lastSuccessfulSyncAt: Date;
+  initialSyncCompletedAt: Date;
+}
+
+export async function upsertSyncCheckpoint({ connectedAccountId, ...data }: SyncCheckpoint, store?: SyncStore) {
+  const database = store ?? (await import("@clarion/database")).prisma;
+  await database.syncCheckpoint.upsert({
+    where: { connectedAccountId }, create: { connectedAccountId, ...data }, update: data,
+    select: { id: true },
+  });
+}
+
+export async function completeInitialSync(input: {
+  userId: string; accountId: string; sourceId: string; runId: string;
+  now: Date; messagesFetched: number; rows: SyncMessageRow[];
+}) {
+  const { prisma } = await import("@clarion/database");
+  const { userId, accountId, sourceId, runId, now, messagesFetched, rows } = input;
+  return prisma.$transaction(async (transaction) => {
+    const messagesStored = await insertMessagesIfAbsent(rows, transaction);
+    // Serialize checkpoint publication and recheck the account after provider I/O.
+    const accounts = await transaction.$queryRaw<{ id: string }[]>`
+      SELECT id FROM connected_accounts
+      WHERE id = ${accountId}::uuid AND user_id = ${userId}::uuid
+        AND source_id = ${sourceId}::uuid AND status = 'active'
+      FOR UPDATE
+    `;
+    if (!accounts.length) {
+      throw new AppError("Connected account is inactive", 409, "ACCOUNT_INACTIVE", true);
+    }
+    const checkpoint = await transaction.syncCheckpoint.findUnique({
+      where: { connectedAccountId: accountId }, select: { initialSyncCompletedAt: true },
+    });
+    if (checkpoint?.initialSyncCompletedAt) {
+      throw new AppError("Initial sync already completed", 409, "INITIAL_SYNC_ALREADY_DONE", true);
+    }
+
+    await upsertSyncCheckpoint({
+      connectedAccountId: accountId, lastHistoryId: null,
+      lastSuccessfulSyncAt: now, initialSyncCompletedAt: now,
+    }, transaction);
+    return finishSyncRun({
+      runId, status: "succeeded", finishedAt: new Date(), messagesFetched,
+      messagesStored, errorCode: null,
+    }, transaction);
+  });
+}
+
+export async function markSyncAccountError(userId: string, accountId: string): Promise<void> {
+  const { prisma } = await import("@clarion/database");
+  await prisma.connectedAccount.updateMany({
+    where: { id: accountId, userId, status: "active" },
+    data: { status: "error" },
+  });
+}

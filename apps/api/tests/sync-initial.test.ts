@@ -1,0 +1,320 @@
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { prisma } from "@clarion/database";
+import { loadEnv } from "@clarion/shared";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createApp } from "../src/index.js";
+import { upsertGoogleAccount } from "../src/modules/accounts/accounts.repository.js";
+import { encryptToken } from "../src/modules/accounts/token-crypto.js";
+import { generateSessionToken, hashSessionToken } from "../src/modules/auth/session-token.js";
+import { insertMessagesIfAbsent, type SyncMessageRow } from "../src/modules/sync/sync.repository.js";
+
+const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
+vi.mock("@clarion/shared", async (importOriginal) => {
+  const shared = await importOriginal<typeof import("@clarion/shared")>();
+  return {
+    ...shared,
+    createLogger: (options?: Parameters<typeof shared.createLogger>[0]) =>
+      shared.createLogger(options, { write: (line) => logLines.push(line) }),
+  };
+});
+
+const localFetch = globalThis.fetch;
+const providerFetch = vi.fn<typeof fetch>();
+const emails: string[] = [];
+const accessToken = "fixture-sync-access-token";
+const refreshToken = "fixture-sync-refresh-token";
+const content = "Private fixture body";
+const sender = "fixture-sender@example.test";
+const sentAt = new Date("2026-12-06T02:00:00Z");
+const devGoogleBase = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+const tokenEndpoint = "https://oauth2.googleapis.com/token";
+
+beforeEach(() => {
+  logLines.length = 0;
+  providerFetch.mockReset();
+  providerFetch.mockRejectedValue(new Error("Unexpected outbound request"));
+  vi.stubGlobal("fetch", providerFetch);
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await prisma.user.deleteMany({ where: { email: { in: emails.splice(0) } } });
+});
+
+afterAll(() => prisma.$disconnect());
+
+async function fixture() {
+  const email = `initial-sync-${randomUUID()}@example.test`;
+  emails.push(email);
+  const { id: userId } = await prisma.user.create({ data: { email } });
+  const token = generateSessionToken();
+  await prisma.session.create({
+    data: { userId, tokenHash: hashSessionToken(token), expiresAt: new Date(Date.now() + 60_000) },
+  });
+  const { id: accountId } = await upsertGoogleAccount({
+    userId, externalAccountId: randomUUID(), email,
+    grantedScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+    encryptedRefreshToken: encryptToken(refreshToken, Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64")),
+  });
+  const account = await prisma.connectedAccount.findUniqueOrThrow({ where: { id: accountId } });
+  if (!account.sourceId) {
+    throw new Error("Expected a fixture source");
+  }
+  return { userId, accountId, sourceId: account.sourceId, cookie: `clarion_session=${token}` };
+}
+
+function rawMessage(id: string) {
+  return {
+    id, threadId: `thread-${id}`, internalDate: String(sentAt.getTime()), labelIds: ["INBOX"], snippet: "fixture snippet",
+    payload: {
+      mimeType: "text/plain",
+      headers: [{ name: "From", value: sender }, { name: "To", value: "recipient@example.test" }],
+      body: { data: Buffer.from(content).toString("base64url") },
+    },
+  };
+}
+
+function denyRefresh() {
+  providerFetch.mockImplementation(async (url) => {
+    expect(String(url)).toBe(tokenEndpoint);
+    return Response.json({ error: "invalid_grant" }, { status: 400 });
+  });
+}
+
+function mockMailbox({
+  ids = ["first", "second"], nextPageIds = [], failureId, unauthorized = false,
+}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; unauthorized?: boolean } = {}) {
+  const fetchedIds: string[] = [];
+  const pages: URL[] = [];
+  providerFetch.mockImplementation(async (input, init) => {
+    if (String(input) === tokenEndpoint) {
+      const params = init?.body as URLSearchParams;
+      expect(params.get("refresh_token") === refreshToken).toBe(true);
+      return Response.json({ access_token: accessToken, expires_in: 3600 });
+    }
+
+    const url = new URL(String(input));
+    expect(url.origin).toBe("https://gmail.googleapis.com");
+    expect(new Headers(init?.headers).get("authorization") === `Bearer ${accessToken}`).toBe(true);
+    if (url.origin + url.pathname === devGoogleBase) {
+      pages.push(url);
+      if (unauthorized) {
+        return new Response(accessToken, { status: 401 });
+      }
+      const secondPage = url.searchParams.get("pageToken") === "next";
+      const items = secondPage ? nextPageIds : ids;
+      return Response.json({
+        messages: items.map((id) => ({ id })),
+        nextPageToken: !secondPage && nextPageIds.length ? "next" : undefined,
+      });
+    }
+    expect(url.origin + url.pathname).toMatch(/^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\//);
+    const id = url.pathname.split("/").at(-1) ?? "";
+    fetchedIds.push(id);
+    expect(url.searchParams.get("format")).toBe("full");
+    return id === failureId
+      ? new Response(`${content} ${sender} ${accessToken}`, { status: 400 })
+      : Response.json(rawMessage(id));
+  });
+  return { fetchedIds, pages };
+}
+
+async function sync(accountId: string, cookie?: string) {
+  const server = createServer(createApp()).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected a TCP server address");
+    }
+    const response = await localFetch(`http://127.0.0.1:${address.port}/api/v1/sync/${accountId}`, {
+      method: "POST", headers: cookie ? { cookie } : undefined,
+    });
+    const raw = await response.text();
+    return { status: response.status, body: JSON.parse(raw), raw };
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+}
+
+function runCount(connectedAccountId: string) {
+  return prisma.syncRun.count({ where: { connectedAccountId } });
+}
+
+function messageRow(userId: string, sourceId: string, externalId: string): SyncMessageRow {
+  return {
+    userId, sourceId, sourceSpaceId: null, externalId, conversationId: "fixture-thread",
+    sender, recipients: [], subject: null, content, sentAt, metadata: { labelIds: [], snippetLength: 0 },
+  };
+}
+
+test("runs a manual sync across pages and returns the actual counts", async () => {
+  const account = await fixture();
+  vi.stubEnv("SYNC_INITIAL_WINDOW_DAYS", "45");
+  const { fetchedIds, pages } = mockMailbox({ ids: ["first", "first"], nextPageIds: ["first", "second"] });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
+  expect(result.body).toEqual({ run: {
+    id: expect.any(String), status: "succeeded", trigger: "manual", startedAt: expect.any(String),
+    finishedAt: expect.any(String), messagesFetched: 4, messagesStored: 2,
+  } });
+  expect(fetchedIds).toEqual(["first", "second"]);
+  expect(pages.map((page) => page.searchParams.get("pageToken"))).toEqual([null, "next"]);
+  expect(pages[0].searchParams.get("q")).toBe(
+    `after:${Math.floor(Date.parse(result.body.run.startedAt) / 1000) - 45 * 86_400}`,
+  );
+});
+
+test("stores normalized messages under the account's user and source", async () => {
+  const account = await fixture();
+  mockMailbox({ ids: ["first"] });
+  expect((await sync(account.accountId, account.cookie)).status).toBe(200);
+  const message = await prisma.message.findFirstOrThrow({
+    where: { sourceId: account.sourceId }, include: { attachments: true },
+  });
+  expect(message).toMatchObject({
+    userId: account.userId, sourceId: account.sourceId, sourceSpaceId: null, content, sentAt,
+    metadata: { labelIds: ["INBOX"], snippetLength: "fixture snippet".length }, attachments: [],
+  });
+});
+
+test("skips IDs that are already stored for the source", async () => {
+  const account = await fixture();
+  const existing = await prisma.message.create({ data: messageRow(account.userId, account.sourceId, "first") });
+  const { fetchedIds } = mockMailbox();
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
+  expect(result.body.run).toMatchObject({ messagesFetched: 2, messagesStored: 1 });
+  expect(fetchedIds).toEqual(["second"]);
+  const rows = await prisma.message.findMany({ where: { sourceId: account.sourceId }, select: { id: true, externalId: true } });
+  expect(rows).toHaveLength(2);
+  expect(rows).toContainEqual({ id: existing.id, externalId: "first" });
+});
+
+test("refuses a second initial sync without creating a run", async () => {
+  const account = await fixture();
+  mockMailbox({ ids: [] });
+  expect((await sync(account.accountId, account.cookie)).status).toBe(200);
+  const calls = providerFetch.mock.calls.length;
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(409);
+  expect(result.body.error.code).toBe("INITIAL_SYNC_ALREADY_DONE");
+  expect(await runCount(account.accountId)).toBe(1);
+  expect(providerFetch).toHaveBeenCalledTimes(calls);
+});
+
+test("records the initial checkpoint only after success", async () => {
+  const account = await fixture();
+  mockMailbox();
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
+  const checkpoint = await prisma.syncCheckpoint.findUniqueOrThrow({ where: { connectedAccountId: account.accountId } });
+  const startedAt = new Date(result.body.run.startedAt);
+  expect(checkpoint).toMatchObject({
+    initialSyncCompletedAt: startedAt, lastSuccessfulSyncAt: startedAt, lastHistoryId: null,
+  });
+});
+
+test("a failure after the first fetched message leaves no rows or checkpoint", async () => {
+  const account = await fixture();
+  const { fetchedIds } = mockMailbox({ failureId: "second" });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(502);
+  expect(result.body.error.code).toBe("GMAIL_REQUEST_FAILED");
+  expect(fetchedIds).toEqual(["first", "second"]);
+  expect(await prisma.message.count({ where: { sourceId: account.sourceId } })).toBe(0);
+  expect(await prisma.syncCheckpoint.findUnique({ where: { connectedAccountId: account.accountId } })).toBeNull();
+  expect(await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } }))
+    .toMatchObject({ status: "failed", errorCode: "GMAIL_REQUEST_FAILED", messagesFetched: 2, messagesStored: 0 });
+});
+
+test("records a failed run when refreshing the access token fails", async () => {
+  const account = await fixture();
+  denyRefresh();
+  expect((await sync(account.accountId, account.cookie)).status).toBe(502);
+  expect(await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } }))
+    .toMatchObject({ status: "failed", errorCode: "OAUTH_REFRESH_FAILED", messagesFetched: 0, messagesStored: 0 });
+  expect(await prisma.syncCheckpoint.findUnique({ where: { connectedAccountId: account.accountId } })).toBeNull();
+});
+
+test("records Gmail 401 and marks the account as errored", async () => {
+  const account = await fixture();
+  mockMailbox({ unauthorized: true });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(401);
+  expect(result.body.error.code).toBe("GMAIL_UNAUTHORIZED");
+  expect(await prisma.connectedAccount.findUnique({ where: { id: account.accountId } }))
+    .toMatchObject({ status: "error" });
+  expect(await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } }))
+    .toMatchObject({ status: "failed", errorCode: "GMAIL_UNAUTHORIZED", messagesStored: 0 });
+  expect(await prisma.syncCheckpoint.findUnique({ where: { connectedAccountId: account.accountId } })).toBeNull();
+});
+
+test("rejects a mixed batch with a foreign owner and inserts nothing", async () => {
+  const account = await fixture();
+  const other = await fixture();
+  await expect(insertMessagesIfAbsent([
+    messageRow(account.userId, account.sourceId, "valid"),
+    messageRow(other.userId, account.sourceId, "foreign"),
+  ])).rejects.toThrow("Message user does not match the source owner");
+  expect(await prisma.message.count({ where: { sourceId: account.sourceId } })).toBe(0);
+});
+
+test("rejects a disconnected account without a run", async () => {
+  const account = await fixture();
+  await prisma.connectedAccount.update({ where: { id: account.accountId }, data: { status: "disconnected" } });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(409);
+  expect(result.body.error.code).toBe("ACCOUNT_INACTIVE");
+  expect(await runCount(account.accountId)).toBe(0);
+  expect(providerFetch).not.toHaveBeenCalled();
+});
+
+test("hides another user's account and creates no run", async () => {
+  const account = await fixture();
+  const other = await fixture();
+  const result = await sync(account.accountId, other.cookie);
+  expect(result.status).toBe(404);
+  expect(result.body.error.code).toBe("ACCOUNT_NOT_FOUND");
+  expect(await runCount(account.accountId)).toBe(0);
+  expect(providerFetch).not.toHaveBeenCalled();
+});
+
+test("rejects malformed account IDs", async () => {
+  const account = await fixture();
+  const result = await sync("invalid-uuid", account.cookie);
+  expect(result.status).toBe(400);
+  expect(result.body.error.code).toBe("VALIDATION_ERROR");
+});
+
+test("omits message content and sender addresses from run records and responses", async () => {
+  const account = await fixture();
+  mockMailbox({ ids: ["first"] });
+  const result = await sync(account.accountId, account.cookie);
+  const run = await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } });
+  expect(run).not.toHaveProperty("content");
+  expect(result.body.run).not.toHaveProperty("content");
+  expect(result.body.run).not.toHaveProperty("errorCode");
+  expect(result.raw.includes(sender)).toBe(false);
+  expect(result.raw.includes(content)).toBe(false);
+});
+
+test("logs only the run ID and error code for provider failures", async () => {
+  const account = await fixture();
+  mockMailbox({ failureId: "second" });
+  expect((await sync(account.accountId, account.cookie)).status).toBe(502);
+  const run = await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } });
+  const warnings = logLines.map((line) => JSON.parse(line)).filter(({ level }) => level === 40);
+  expect(warnings).toEqual([expect.objectContaining({
+    runId: run.id, errorCode: "GMAIL_REQUEST_FAILED", msg: "Initial sync failed",
+  })]);
+  expect(warnings[0]).not.toHaveProperty("err");
+  for (const sensitive of [content, sender, accessToken, refreshToken]) {
+    expect(logLines.join("").includes(sensitive)).toBe(false);
+  }
+});

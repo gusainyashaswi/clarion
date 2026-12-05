@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from "./errors/error-handler.js";
 import { runReadinessChecks, type HealthCheck } from "./health/index.js";
 import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { syncRouter } from "./modules/sync/sync.routes.js";
 
 export function createApp({
   healthChecks = [],
@@ -52,6 +53,7 @@ export function createApp({
 
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/accounts", accountsRouter);
+  app.use("/api/v1/sync", syncRouter);
   registerDevPage(app, env);
   app.use(notFoundHandler);
   app.use(errorHandler);
