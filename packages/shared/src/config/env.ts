@@ -11,6 +11,7 @@ export const envSchema = z.object({
     (value) => Buffer.from(value, "base64").length === 32,
     "Expected a base64-encoded 32-byte key",
   ),
+  SYNC_INITIAL_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).optional(),
 });
 
