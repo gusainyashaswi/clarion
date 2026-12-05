@@ -1,0 +1,8 @@
+{
+  "name": "@clarion/database",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}

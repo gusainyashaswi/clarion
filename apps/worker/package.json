@@ -1,0 +1,8 @@
+{
+  "name": "@clarion/worker",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}

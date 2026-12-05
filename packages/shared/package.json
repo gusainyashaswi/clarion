@@ -1,0 +1,8 @@
+{
+  "name": "@clarion/shared",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}
