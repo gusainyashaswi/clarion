@@ -5,7 +5,7 @@ import { envSchema, loadEnv } from "../index.js";
 const localEnv = { ...oauthTestEnv, DATABASE_URL: "postgresql://localhost:5432/clarion" };
 
 test("defaults to development and port 3000", () => {
-  expect(loadEnv(localEnv)).toEqual({ ...localEnv, NODE_ENV: "development", PORT: 3000 });
+  expect(loadEnv(localEnv)).toEqual({ ...localEnv, NODE_ENV: "development", PORT: 3000, SYNC_INITIAL_WINDOW_DAYS: 30 });
 });
 
 test("coerces a valid port to a number", () => {
@@ -51,4 +51,17 @@ test("rejects a 16-byte encryption key without showing its value", () => {
 
 test("accepts valid OAuth configuration", () => {
   expect(loadEnv(localEnv)).toMatchObject(oauthTestEnv);
+});
+
+test("defaults the initial sync window to 30 days", () => {
+  expect(loadEnv(localEnv).SYNC_INITIAL_WINDOW_DAYS).toBe(30);
+});
+
+test.each(["0", "366"])("rejects the out-of-range initial sync window %s", (days) => {
+  expect(() => loadEnv({ ...localEnv, SYNC_INITIAL_WINDOW_DAYS: days }))
+    .toThrow(/^SYNC_INITIAL_WINDOW_DAYS:/);
+});
+
+test("coerces the initial sync window to a number", () => {
+  expect(loadEnv({ ...localEnv, SYNC_INITIAL_WINDOW_DAYS: "45" }).SYNC_INITIAL_WINDOW_DAYS).toBe(45);
 });

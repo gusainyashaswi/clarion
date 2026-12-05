@@ -23,6 +23,7 @@ model User {
   messages     Message[]
 
   connectedAccounts ConnectedAccount[]
+  syncRuns          SyncRun[]
 
   @@map("users")
 }
@@ -166,6 +167,8 @@ model ConnectedAccount {
   user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   source            Source?                  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   credential        OAuthCredential?
+  syncCheckpoint    SyncCheckpoint?
+  syncRuns          SyncRun[]
 
   @@unique([userId, provider, externalAccountId])
   @@index([userId])
@@ -182,4 +185,49 @@ model OAuthCredential {
   connectedAccount      ConnectedAccount @relation(fields: [connectedAccountId], references: [id], onDelete: Cascade)
 
   @@map("oauth_credentials")
+}
+
+enum SyncRunStatus {
+  running
+  succeeded
+  failed
+}
+
+enum SyncRunTrigger {
+  manual
+  scheduled
+}
+
+model SyncCheckpoint {
+  id                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  connectedAccountId     String           @unique @map("connected_account_id") @db.Uuid
+  lastHistoryId          String?          @map("last_history_id")
+  lastSuccessfulSyncAt   DateTime?        @map("last_successful_sync_at") @db.Timestamptz(3)
+  initialSyncCompletedAt DateTime?        @map("initial_sync_completed_at") @db.Timestamptz(3)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  connectedAccount       ConnectedAccount @relation(fields: [connectedAccountId], references: [id], onDelete: Cascade)
+
+  @@map("sync_checkpoints")
+}
+
+/// errorCode must never contain provider response text, email content, or tokens.
+model SyncRun {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  connectedAccountId String           @map("connected_account_id") @db.Uuid
+  userId             String           @map("user_id") @db.Uuid
+  status             SyncRunStatus
+  trigger            SyncRunTrigger
+  startedAt          DateTime         @map("started_at") @db.Timestamptz(3)
+  finishedAt         DateTime?        @map("finished_at") @db.Timestamptz(3)
+  messagesFetched    Int              @default(0) @map("messages_fetched")
+  messagesStored     Int              @default(0) @map("messages_stored")
+  errorCode          String?          @map("error_code")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  connectedAccount   ConnectedAccount @relation(fields: [connectedAccountId], references: [id], onDelete: Cascade)
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([connectedAccountId])
+  @@index([userId])
+  @@map("sync_runs")
 }
