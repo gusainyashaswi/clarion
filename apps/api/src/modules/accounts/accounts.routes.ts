@@ -1,0 +1,35 @@
+import { Router } from "express";
+import { AppError } from "../../errors/app-error.js";
+import { requireSession } from "../auth/require-session.js";
+import { completeGoogleConnect, invalidOAuthState, startGoogleConnect } from "./accounts.service.js";
+import { clearOAuthCookie, readOAuthCookie, setOAuthCookie } from "./oauth-state.js";
+
+export const accountsRouter: Router = Router();
+
+accountsRouter.get("/google/connect", requireSession, (_request, response) => {
+  const { authorizationUrl, cookieValue } = startGoogleConnect(response.locals.user.id);
+  setOAuthCookie(response, cookieValue);
+  response.redirect(302, authorizationUrl);
+});
+
+accountsRouter.get("/google/callback", (request, response, next) => {
+  clearOAuthCookie(response);
+  const { code, state, error } = request.query;
+  if (error !== undefined) {
+    throw new AppError("Google authorization denied", 400, "OAUTH_DENIED", true);
+  }
+  if (typeof code !== "string" || !code || typeof state !== "string" || !state) {
+    throw invalidOAuthState();
+  }
+  next();
+}, requireSession, async (request, response) => {
+  const { code, state } = request.query;
+  const account = await completeGoogleConnect({
+    userId: response.locals.user.id,
+    code: String(code),
+    state: String(state),
+    cookieValue: readOAuthCookie(request),
+  });
+  request.app.locals.logger.info({ accountId: account.id }, "Google account connected");
+  response.json({ account });
+});

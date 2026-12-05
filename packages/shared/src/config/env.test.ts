@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { oauthTestEnv } from "../../../../tests/oauth-env.mjs";
 import { envSchema, loadEnv } from "../index.js";
 
-const localEnv = { DATABASE_URL: "postgresql://localhost:5432/clarion" };
+const localEnv = { ...oauthTestEnv, DATABASE_URL: "postgresql://localhost:5432/clarion" };
 
 test("defaults to development and port 3000", () => {
   expect(loadEnv(localEnv)).toEqual({ ...localEnv, NODE_ENV: "development", PORT: 3000 });
@@ -35,4 +36,19 @@ test("accepts supported log levels and rejects unsupported levels", () => {
 test("requires a non-empty DATABASE_URL", () => {
   expect(() => loadEnv({})).toThrow(/^DATABASE_URL:/);
   expect(() => loadEnv({ DATABASE_URL: "" })).toThrow(/^DATABASE_URL:/);
+});
+
+test("requires the Google client secret", () => {
+  expect(() => loadEnv({ ...localEnv, GOOGLE_CLIENT_SECRET: undefined })).toThrow(/^GOOGLE_CLIENT_SECRET:/);
+});
+
+test("rejects a 16-byte encryption key without showing its value", () => {
+  const key = Buffer.alloc(16, 7).toString("base64");
+  expect(() => loadEnv({ ...localEnv, TOKEN_ENCRYPTION_KEY: key })).toThrow(
+    "TOKEN_ENCRYPTION_KEY: Expected a base64-encoded 32-byte key",
+  );
+});
+
+test("accepts valid OAuth configuration", () => {
+  expect(loadEnv(localEnv)).toMatchObject(oauthTestEnv);
 });

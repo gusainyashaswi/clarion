@@ -1,0 +1,82 @@
+import { timingSafeEqual } from "node:crypto";
+import { loadEnv } from "@clarion/shared";
+import { z } from "zod";
+import { AppError } from "../../errors/app-error.js";
+import { upsertGoogleAccount } from "./accounts.repository.js";
+import {
+  buildAuthorizationUrl, exchangeCodeForTokens, fetchGoogleProfile, gmailReadonlyScope,
+} from "./google-oauth.js";
+import {
+  codeChallengeFromVerifier, generateCodeVerifier, generateState, oauthStateLifetimeMs,
+} from "./oauth-state.js";
+import { decryptToken, encryptToken } from "./token-crypto.js";
+
+const stateSchema = z.object({
+  userId: z.uuid(),
+  state: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  codeVerifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  expiresAt: z.number().int(),
+});
+
+export function invalidOAuthState(): AppError {
+  return new AppError("Invalid OAuth state", 400, "OAUTH_STATE_INVALID", true);
+}
+
+export function startGoogleConnect(userId: string) {
+  const key = Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64");
+  const state = generateState();
+  const codeVerifier = generateCodeVerifier();
+  const cookieValue = encryptToken(JSON.stringify({
+    userId, state, codeVerifier, expiresAt: Date.now() + oauthStateLifetimeMs,
+  }), key);
+  const authorizationUrl = buildAuthorizationUrl({
+    state, codeChallenge: codeChallengeFromVerifier(codeVerifier),
+  });
+  return { authorizationUrl, cookieValue };
+}
+
+export async function completeGoogleConnect({
+  userId, code, state, cookieValue,
+}: { userId: string; code: string; state: string; cookieValue?: string }) {
+  const key = Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64");
+  if (!cookieValue) {
+    throw invalidOAuthState();
+  }
+
+  let stored: z.infer<typeof stateSchema>;
+  try {
+    stored = stateSchema.parse(JSON.parse(decryptToken(cookieValue, key)));
+  } catch {
+    throw invalidOAuthState();
+  }
+  const supplied = Buffer.from(state);
+  const expected = Buffer.from(stored.state);
+  if (stored.userId !== userId || stored.expiresAt <= Date.now() ||
+      supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    throw invalidOAuthState();
+  }
+
+  const tokens = await exchangeCodeForTokens({ code, codeVerifier: stored.codeVerifier });
+  if (!tokens.refresh_token) {
+    throw new AppError("Reconnect and grant consent to enable offline access", 400, "OAUTH_NO_REFRESH_TOKEN", true);
+  }
+  const grantedScopes = tokens.scope?.split(/\s+/).filter(Boolean) ?? [];
+  if (!grantedScopes.includes(gmailReadonlyScope)) {
+    throw new AppError("Gmail read access was not granted", 400, "OAUTH_SCOPE_MISSING", true);
+  }
+
+  const profile = await fetchGoogleProfile(tokens.access_token);
+  if (!profile.email_verified) {
+    throw new AppError("Google email address is unverified", 400, "OAUTH_EMAIL_UNVERIFIED", true);
+  }
+
+  try {
+    return await upsertGoogleAccount({
+      userId, externalAccountId: profile.sub, email: profile.email, grantedScopes,
+      encryptedRefreshToken: encryptToken(tokens.refresh_token, key),
+    });
+  } catch {
+    // Prisma errors can include write arguments. Never propagate credential data.
+    throw new AppError("Could not save Google account", 500, "OAUTH_STORAGE_FAILED", false);
+  }
+}

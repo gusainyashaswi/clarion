@@ -22,6 +22,8 @@ model User {
   sources      Source[]
   messages     Message[]
 
+  connectedAccounts ConnectedAccount[]
+
   @@map("users")
 }
 
@@ -74,6 +76,8 @@ model Source {
   user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   spaces            SourceSpace[]
   messages          Message[]
+
+  connectedAccount ConnectedAccount?
 
   @@unique([userId, provider, externalAccountId])
   @@index([userId])
@@ -135,4 +139,47 @@ model MessageAttachment {
 
   @@index([messageId])
   @@map("message_attachments")
+}
+
+enum ConnectedAccountProvider {
+  gmail
+}
+
+enum ConnectedAccountStatus {
+  active
+  error
+  disconnected
+}
+
+model ConnectedAccount {
+  id                String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String                   @map("user_id") @db.Uuid
+  provider          ConnectedAccountProvider
+  /// Never look up an account by this ID alone. It is not unique across users.
+  externalAccountId String                   @map("external_account_id")
+  email             String
+  status            ConnectedAccountStatus   @default(active)
+  grantedScopes     String[]                 @map("granted_scopes")
+  sourceId          String?                  @unique @map("source_id") @db.Uuid
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source            Source?                  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  credential        OAuthCredential?
+
+  @@unique([userId, provider, externalAccountId])
+  @@index([userId])
+  @@map("connected_accounts")
+}
+
+model OAuthCredential {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  connectedAccountId    String           @unique @map("connected_account_id") @db.Uuid
+  encryptedRefreshToken String           @map("encrypted_refresh_token")
+  keyVersion            Int              @default(1) @map("key_version")
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  connectedAccount      ConnectedAccount @relation(fields: [connectedAccountId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_credentials")
 }
