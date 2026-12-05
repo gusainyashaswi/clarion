@@ -11,6 +11,7 @@
     "lint": "pnpm -r --if-present run lint"
   },
   "devDependencies": {
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@types/node": "^26.0.0"
   }
 }
