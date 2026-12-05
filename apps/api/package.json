@@ -10,6 +10,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {
+    "@clarion/shared": "workspace:*",
     "express": "^5.0.0"
   },
   "devDependencies": {
