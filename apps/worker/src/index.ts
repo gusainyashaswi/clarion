@@ -1,1 +1,1 @@
-export const placeholder = true;
+export { startWorker } from "./worker.js";
