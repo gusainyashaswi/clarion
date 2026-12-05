@@ -1,0 +1,68 @@
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { afterEach, expect, test, vi } from "vitest";
+import { createApp } from "../src/index.js";
+
+afterEach(() => vi.unstubAllEnvs());
+
+async function getDevPage(environment: "development" | "production" | "test") {
+  vi.stubEnv("NODE_ENV", environment);
+  const server = createServer(createApp()).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected a TCP server address");
+    }
+    const response = await fetch(`http://127.0.0.1:${address.port}/dev`);
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type"),
+      body: await response.text(),
+    };
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+}
+
+test("serves the development test page as HTML", async () => {
+  const response = await getDevPage("development");
+  expect(response.status).toBe(200);
+  expect(response.contentType).toBe("text/html; charset=utf-8");
+  expect(response.body).toContain("Development test page");
+});
+
+test("never includes configured secret values in the page", async () => {
+  const response = await getDevPage("development");
+  for (const name of ["DATABASE_URL", "GOOGLE_CLIENT_SECRET", "TOKEN_ENCRYPTION_KEY"]) {
+    const value = process.env[name];
+    if (!value) {
+      throw new Error(`Expected the ${name} fixture to be set`);
+    }
+    expect(response.body.includes(value), name).toBe(false);
+  }
+});
+
+test("has no external script or stylesheet references", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).not.toMatch(/\bsrc\s*=\s*["']?\s*(?:https?:)?\/\//i);
+  expect(body).not.toMatch(/<link\b(?=[^>]*\brel\s*=\s*["']?stylesheet)(?=[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\/)/i);
+});
+
+test.each(["production", "test"] as const)("returns the normal JSON 404 in %s", async (environment) => {
+  const response = await getDevPage(environment);
+  expect(response.status).toBe(404);
+  expect(response.contentType).toContain("application/json");
+  expect(JSON.parse(response.body)).toEqual({
+    error: { code: "NOT_FOUND", message: "Route not found" },
+  });
+});
+
+test("inserts response text with textContent instead of innerHTML", () => {
+  const html = readFileSync(new URL("../public/dev.html", import.meta.url), "utf8");
+  expect(html).toContain("textContent");
+  expect(html).not.toContain("innerHTML");
+});

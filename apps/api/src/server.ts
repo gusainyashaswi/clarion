@@ -9,7 +9,7 @@ try {
   process.exit(1);
 }
 
-const app = createApp();
+const app = createApp({ env });
 const server = app.listen(env.PORT, () => {
   const address = server.address();
   if (address && typeof address !== "string") {

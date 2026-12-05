@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clarion development test page</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #17242c;
+      background: #f2f6f6;
+    }
+
+    * { box-sizing: border-box; }
+
+    main {
+      width: min(100% - 2rem, 38rem);
+      margin: clamp(1.5rem, 6vw, 4rem) auto;
+    }
+
+    h1 { margin: .4rem 0 1rem; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+    h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+
+    header p { margin: 0; color: #40545d; }
+
+    section, .status, .actions {
+      margin-top: 1rem;
+      padding: 1rem;
+      background: #fff;
+      border: 1px solid #c8d7d9;
+      border-radius: .65rem;
+    }
+
+    .status { border-left: .3rem solid #276f65; }
+    .status p { margin: .3rem 0 0; overflow-wrap: anywhere; }
+
+    form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .75rem;
+    }
+
+    label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
+
+    input, button, .button {
+      font: inherit;
+      padding: .55rem .7rem;
+      border: 1px solid #72888b;
+      border-radius: .35rem;
+    }
+
+    input { width: 100%; background: #fff; color: inherit; }
+
+    button, .button {
+      justify-self: start;
+      display: inline-block;
+      background: #205f56;
+      color: #fff;
+      border-color: #205f56;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: .65; cursor: wait; }
+    :focus-visible { outline: .18rem solid #975600; outline-offset: .18rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .secondary { background: #fff; color: #17483f; }
+    #result { margin: 0; overflow-wrap: anywhere; }
+
+    @media (max-width: 32rem) { form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p>Development test page. Not available in production.</p>
+      <h1>Clarion test page</h1>
+    </header>
+
+    <div class="status">
+      <strong>Session</strong>
+      <p id="session" role="status">Checking session…</p>
+    </div>
+
+    <section>
+      <h2>Register</h2>
+      <form id="register" method="post">
+        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>Password<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+        <button type="submit">Register</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Log in</h2>
+      <form id="login" method="post">
+        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>Password<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+        <button type="submit">Log in</button>
+      </form>
+    </section>
+
+    <div class="actions">
+      <button id="logout" class="secondary" type="button">Log out</button>
+      <a class="button" href="/api/v1/accounts/google/connect">Connect Google</a>
+    </div>
+
+    <section>
+      <h2>Last result</h2>
+      <p id="result" role="status">No actions yet.</p>
+    </section>
+  </main>
+
+  <script>
+    const session = document.querySelector("#session");
+    const result = document.querySelector("#result");
+
+    async function api(path, options) {
+      const response = await fetch(path, { ...options, credentials: "same-origin" });
+      const body = response.headers.get("content-type")?.includes("application/json")
+        ? await response.json()
+        : null;
+      return { response, body };
+    }
+
+    async function refreshSession() {
+      try {
+        const { response, body } = await api("/api/v1/auth/me");
+        if (response.status === 401) {
+          session.textContent = "Not logged in";
+        } else if (response.status === 200 && typeof body?.user?.email === "string") {
+          session.textContent = body.user.email;
+        } else {
+          session.textContent = "Could not check the session.";
+        }
+      } catch {
+        session.textContent = "Could not check the session.";
+      }
+    }
+
+    async function runAction(button, path, options, success, checkSession) {
+      button.disabled = true;
+      try {
+        const { response, body } = await api(path, options);
+        const code = body?.error?.code;
+        const outcome = response.ok
+          ? success
+          : typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code)
+            ? code
+            : "Request failed";
+        result.textContent = `HTTP ${response.status} · ${outcome}`;
+      } catch {
+        result.textContent = "Could not complete the request.";
+      } finally {
+        if (checkSession) {
+          await refreshSession();
+        }
+        button.disabled = false;
+      }
+    }
+
+    for (const [id, success] of [["register", "Registered"], ["login", "Logged in"]]) {
+      const form = document.querySelector(`#${id}`);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+        form.elements.password.value = "";
+        void runAction(form.querySelector("button"), `/api/v1/auth/${id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        }, success, id === "login");
+      });
+    }
+
+    const logout = document.querySelector("#logout");
+    logout.addEventListener("click", () => {
+      void runAction(logout, "/api/v1/auth/logout", { method: "POST" }, "Logged out", true);
+    });
+
+    void refreshSession();
+  </script>
+</body>
+</html>
