@@ -1,1 +1,1 @@
-export const placeholder = true;
+export { sourceSchema, type Source } from "./contracts/index.js";
