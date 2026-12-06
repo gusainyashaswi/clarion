@@ -1,0 +1,26 @@
+{
+  "id": "fixture-academic-reading-assignment",
+  "threadId": "fixture-thread-academic-reading-assignment",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 212,
+      "data": "VGhlIG5leHQgc2VtaW5hciBhc3NpZ25tZW50IGlzIGEgY2xvc2UgcmVhZGluZyBvZiBjaGFwdGVyIGZvdXIuIFdlIHdpbGwgY29tcGFyZSB0aGUgbmFycmF0b3IncyBwb2ludCBvZiB2aWV3IGFjcm9zcyB0aGUgb3BlbmluZyBhbmQgY2xvc2luZyBzY2VuZXMuIFRoZSBjb3Vyc2UgcGFja2V0IGluY2x1ZGVzIHRoZSBjaGFwdGVyIGFuZCBkaXNjdXNzaW9uIHF1ZXN0aW9ucy4"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "academic-reading-assignment@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Reading assignment for seminar"
+      }
+    ]
+  }
+}

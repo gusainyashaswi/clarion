@@ -1,0 +1,19 @@
+{
+  "sender": "action-required-contact-form@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Required emergency contact form",
+  "content": "Your emergency contact form is incomplete. Complete and submit it by May 4, 2038, using https://example.org/contact-form.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-action-required-contact-form",
+  "externalId": "fixture-action-required-contact-form",
+  "attachments": [],
+  "urls": [
+    {
+      "url": "https://example.org/contact-form",
+      "host": "example.org",
+      "position": 88
+    }
+  ]
+}

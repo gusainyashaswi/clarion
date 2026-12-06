@@ -1,0 +1,42 @@
+{
+  "id": "fixture-financial-invoice-storage",
+  "threadId": "fixture-thread-financial-invoice-storage",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "multipart/mixed",
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "body": {
+          "size": 154,
+          "data": "VGhlIGludm9pY2UgZm9yIHRoaXMgbW9udGgncyBzdG9yYWdlIHJlbnRhbCBoYXMgYSBiYWxhbmNlIG9mIDQyIGNyZWRpdHMsIGR1ZSBvbiBKdWx5IDgsIDIwMzguIFRoZSBhdHRhY2hlZCBpbnZvaWNlIGxpc3RzIHRoZSByZW50YWwgcGVyaW9kIGFuZCBsaW5lIGl0ZW1zLg"
+        }
+      },
+      {
+        "mimeType": "application/pdf",
+        "filename": "storage-invoice.pdf",
+        "body": {
+          "size": 65,
+          "attachmentId": "fixture-financial-invoice-storage-attachment"
+        }
+      }
+    ],
+    "headers": [
+      {
+        "name": "From",
+        "value": "financial-invoice-storage@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Invoice for monthly storage rental"
+      }
+    ]
+  }
+}

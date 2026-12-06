@@ -1,0 +1,13 @@
+{
+  "sender": "academic-reading-assignment@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Reading assignment for seminar",
+  "content": "The next seminar assignment is a close reading of chapter four. We will compare the narrator's point of view across the opening and closing scenes. The course packet includes the chapter and discussion questions.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-academic-reading-assignment",
+  "externalId": "fixture-academic-reading-assignment",
+  "attachments": [],
+  "urls": []
+}

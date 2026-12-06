@@ -1,0 +1,13 @@
+{
+  "sender": "event-kite-exhibit@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Kite exhibit opening",
+  "content": "The paper kite exhibit opens on May 18, 2038, at 16:00 in the North Alcove of Lantern Test Hall.\nDrop in for the opening and a short tour of the display.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-event-kite-exhibit",
+  "externalId": "fixture-event-kite-exhibit",
+  "attachments": [],
+  "urls": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "fixture-general-window-view",
+  "threadId": "fixture-thread-general-window-view",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 94,
+      "data": "VGhlIGNsb3VkcyBsb29rZWQgbGlrZSBmb2xkZWQgcGFwZXIgdGhyb3VnaCB0aGUga2l0Y2hlbiB3aW5kb3cgdGhpcyBtb3JuaW5nLiBJdCBtYWRlIG1lIHNtaWxlLg"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "general-window-view@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "A small thing I noticed today"
+      }
+    ]
+  }
+}

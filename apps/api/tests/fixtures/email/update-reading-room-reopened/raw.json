@@ -1,0 +1,26 @@
+{
+  "id": "fixture-update-reading-room-reopened",
+  "threadId": "fixture-thread-update-reading-room-reopened",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 99,
+      "data": "VGhlIHJlYWRpbmcgcm9vbSBoYXMgcmVvcGVuZWQgYWZ0ZXIgdGhlIHZlbnRpbGF0aW9uIG91dGFnZS4gTm9ybWFsIGFjY2VzcyBob3VycyByZXN1bWUgaW1tZWRpYXRlbHku"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "update-reading-room-reopened@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Reading room access restored"
+      }
+    ]
+  }
+}

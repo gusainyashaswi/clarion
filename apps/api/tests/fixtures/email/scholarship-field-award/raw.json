@@ -1,0 +1,26 @@
+{
+  "id": "fixture-scholarship-field-award",
+  "threadId": "fixture-thread-scholarship-field-award",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/html",
+    "body": {
+      "size": 163,
+      "data": "PGRpdj5UaGUgRmllbGQgTm90ZWJvb2sgU2Nob2xhcnNoaXAgYXdhcmRzIDgwMCBjcmVkaXRzIHRvd2FyZCBmaWVsZC1zdHVkeSB0dWl0aW9uLjwvZGl2PjxkaXY-QXBwbGljYW50cyBtdXN0IGJlIGVucm9sbGVkIGluIHRoZWlyIGZpcnN0IGZpZWxkIG1ldGhvZHMgY291cnNlLjwvZGl2Pg"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "scholarship-field-award@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Field Notebook scholarship applications"
+      }
+    ]
+  }
+}

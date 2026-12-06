@@ -1,0 +1,13 @@
+{
+  "sender": "update-water-interruption@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Revised water interruption schedule",
+  "content": "The planned water interruption has moved from October 10 to October 12, 2038.\n\nThe affected wing and the 09:00 to 11:00 window stay the same.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-update-water-interruption",
+  "externalId": "fixture-update-water-interruption",
+  "attachments": [],
+  "urls": []
+}

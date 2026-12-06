@@ -1,0 +1,26 @@
+{
+  "id": "fixture-general-paper-crane-note",
+  "threadId": "fixture-thread-general-paper-crane-note",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 134,
+      "data": "SSBmb2xkZWQgYW5vdGhlciBwYXBlciBjcmFuZSB5ZXN0ZXJkYXkgYW5kIGZpbmFsbHkgZ290IHRoZSB3aW5ncyBldmVuLiBUaGUgb25lcyBmcm9tIGxhc3Qgd2VlayBhcmUgbG9wc2lkZWQsIGJ1dCBJIGxpa2UgdGhlbSB0aGF0IHdheS4"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "general-paper-crane-note@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "A note about paper cranes"
+      }
+    ]
+  }
+}

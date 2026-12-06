@@ -1,0 +1,13 @@
+{
+  "sender": "general-paper-crane-note@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "A note about paper cranes",
+  "content": "I folded another paper crane yesterday and finally got the wings even. The ones from last week are lopsided, but I like them that way.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-general-paper-crane-note",
+  "externalId": "fixture-general-paper-crane-note",
+  "attachments": [],
+  "urls": []
+}

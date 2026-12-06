@@ -1,0 +1,26 @@
+{
+  "id": "fixture-financial-fee-adjustment",
+  "threadId": "fixture-thread-financial-fee-adjustment",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/html",
+    "body": {
+      "size": 128,
+      "data": "PHA-VGhlIGR1cGxpY2F0ZSBsb2NrZXIgZmVlIHdhcyByZXZlcnNlZC48L3A-PHA-WW91ciByZXZpc2VkIHN0YXRlbWVudCBzaG93cyBhIGNyZWRpdCBvZiAxMiB1bml0cyBhbmQgYSBiYWxhbmNlIGR1ZSBvZiB6ZXJvLjwvcD4"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "financial-fee-adjustment@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Fee adjustment posted"
+      }
+    ]
+  }
+}

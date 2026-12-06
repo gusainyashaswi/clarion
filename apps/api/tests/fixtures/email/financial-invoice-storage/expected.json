@@ -1,0 +1,20 @@
+{
+  "sender": "financial-invoice-storage@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Invoice for monthly storage rental",
+  "content": "The invoice for this month's storage rental has a balance of 42 credits, due on July 8, 2038. The attached invoice lists the rental period and line items.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-financial-invoice-storage",
+  "externalId": "fixture-financial-invoice-storage",
+  "attachments": [
+    {
+      "filename": "storage-invoice.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 65,
+      "attachmentId": "fixture-financial-invoice-storage-attachment"
+    }
+  ],
+  "urls": []
+}
