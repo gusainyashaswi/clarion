@@ -1,3 +1,4 @@
+import { createLogger } from "@clarion/shared";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AppError } from "../../errors/app-error.js";
 
@@ -49,6 +50,34 @@ function requestFailed(status?: number): AppError {
   return new AppError(message, 502, "GMAIL_REQUEST_FAILED", false);
 }
 
+// Keep machine-readable Google reasons only. A short provider string can still
+// contain an identifier or secret if treated as free-form text.
+const safeReasons = new Set([
+  "accessNotConfigured", "authError", "backendError", "badRequest",
+  "conditionNotMet", "dailyLimitExceeded", "domainPolicy", "failedPrecondition",
+  "forbidden", "insufficientPermissions", "invalid", "invalidArgument",
+  "notFound", "quotaExceeded", "rateLimitExceeded", "required",
+  "resourceExhausted", "userRateLimitExceeded",
+]);
+
+async function logFailure(response: Response, error: AppError): Promise<AppError> {
+  let reason: string | undefined;
+  try {
+    const body: { error?: { errors?: { reason?: unknown }[] } } = await response.json();
+    const candidate = body?.error?.errors?.[0]?.reason;
+    if (typeof candidate === "string" && candidate.length <= 64 && safeReasons.has(candidate)) {
+      reason = candidate;
+    }
+  } catch {
+    // Non-JSON and unreadable responses are logged by status alone.
+  }
+
+  const details = reason === undefined ? { status: response.status } : { status: response.status, reason };
+  createLogger({ name: "api" }).warn({ event: "gmail_request_failed", ...details });
+  Object.defineProperty(error, "gmailFailure", { value: details, enumerable: false });
+  return error;
+}
+
 /** Internal request helper. Its delay can be replaced in retry tests. */
 export async function gmailRequest<T>(
   { accessToken, messageId, query }: { accessToken: string; messageId?: string; query: URLSearchParams },
@@ -78,16 +107,16 @@ export async function gmailRequest<T>(
       }
     }
 
-    await response.body?.cancel().catch(() => undefined);
     if (response.status === 401) {
-      throw new AppError("Gmail HTTP 401", 401, "GMAIL_UNAUTHORIZED", false);
+      throw await logFailure(response, new AppError("Gmail HTTP 401", 401, "GMAIL_UNAUTHORIZED", false));
     }
 
     const retryable = response.status === 429 || (response.status >= 500 && response.status < 600);
     if (!retryable || attempt === maxAttempts) {
-      throw requestFailed(response.status);
+      throw await logFailure(response, requestFailed(response.status));
     }
 
+    await response.body?.cancel().catch(() => undefined);
     await delay(retryAfterMs(response.headers.get("Retry-After")) ?? gmailBackoffMs(attempt));
   }
 }

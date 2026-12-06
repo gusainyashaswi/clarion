@@ -1,7 +1,19 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   getMessage, gmailBackoffMs, gmailRequest, listMessageIds,
 } from "../src/modules/gmail/gmail-client.js";
+
+const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
+vi.mock("@clarion/shared", async (importOriginal) => {
+  const shared = await importOriginal<typeof import("@clarion/shared")>();
+  return {
+    ...shared,
+    createLogger: (options?: Parameters<typeof shared.createLogger>[0]) =>
+      shared.createLogger({ ...options, level: "warn" }, { write: (line) => logLines.push(line) }),
+  };
+});
+
+beforeEach(() => { logLines.length = 0; });
 
 const accessToken = "fixture-access-token";
 const listInput = { accessToken, afterEpochSeconds: 1_388_552_400, maxResults: 50 };
@@ -124,4 +136,57 @@ test("increases the jittered backoff up to the maximum cap", () => {
   expect(values.every((delay, index) => delay <= 32_000 && (index === 0 || delay >= values[index - 1])))
     .toBe(true);
   expect(values.at(-1)).toBe(32_000);
+});
+
+test("logs only HTTP status and the first safe Gmail reason for a terminal 403", async () => {
+  const privateValue = "private-fixture-body";
+  const fetchImpl = mockFetch(Response.json({
+    error: { message: privateValue, errors: [{ reason: "userRateLimitExceeded", message: privateValue }] },
+  }, { status: 403 }));
+  const result = getMessage({ accessToken, messageId: "private-message-id" }, fetchImpl);
+  await expect(result).rejects.toMatchObject({ code: "GMAIL_REQUEST_FAILED", message: "Gmail HTTP 403" });
+  const error = await result.catch((failure: Error) => failure);
+  expect(Object.getOwnPropertyDescriptor(error, "gmailFailure")).toMatchObject({
+    enumerable: false, value: { status: 403, reason: "userRateLimitExceeded" },
+  });
+  expect(logLines.map((line) => JSON.parse(line))).toEqual([expect.objectContaining({
+    level: 40, event: "gmail_request_failed", status: 403, reason: "userRateLimitExceeded",
+  })]);
+  for (const secret of [accessToken, privateValue, "private-message-id", "https://", "format=full"]) {
+    expect(logLines[0].includes(secret)).toBe(false);
+  }
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+test("logs a non-JSON 404 without a reason", async () => {
+  const { result } = request(mockFetch(new Response("private response", { status: 404 })));
+  await expect(result).rejects.toMatchObject({ code: "GMAIL_REQUEST_FAILED", message: "Gmail HTTP 404" });
+  expect(logLines.map((line) => JSON.parse(line))).toEqual([expect.objectContaining({
+    level: 40, event: "gmail_request_failed", status: 404,
+  })]);
+  expect(JSON.parse(logLines[0])).not.toHaveProperty("reason");
+  expect(logLines[0].includes("private response")).toBe(false);
+});
+
+test("logs a single warning when 503 retries are exhausted", async () => {
+  const fetchImpl = mockFetch(...Array.from({ length: 4 }, () =>
+    Response.json({ error: { errors: [{ reason: "backendError" }] } }, { status: 503 })));
+  const { result, sleep } = request(fetchImpl);
+  await expect(result).rejects.toMatchObject({ code: "GMAIL_REQUEST_FAILED" });
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
+  expect(sleep).toHaveBeenCalledTimes(3);
+  expect(logLines.map((line) => JSON.parse(line))).toEqual([expect.objectContaining({
+    level: 40, event: "gmail_request_failed", status: 503, reason: "backendError",
+  })]);
+});
+
+test("omits unrecognized or oversized reason strings", async () => {
+  for (const reason of [accessToken, "x".repeat(65)]) {
+    const { result } = request(mockFetch(Response.json({ error: { errors: [{ reason }] } }, { status: 403 })));
+    await expect(result).rejects.toMatchObject({ code: "GMAIL_REQUEST_FAILED" });
+  }
+  expect(logLines).toHaveLength(2);
+  for (const line of logLines) {
+    expect(JSON.parse(line)).not.toHaveProperty("reason");
+  }
 });

@@ -85,8 +85,8 @@ function denyRefresh() {
 }
 
 function mockMailbox({
-  ids = ["first", "second"], nextPageIds = [], failureId, unauthorized = false,
-}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; unauthorized?: boolean } = {}) {
+  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false,
+}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean } = {}) {
   const fetchedIds: string[] = [];
   const pages: URL[] = [];
   providerFetch.mockImplementation(async (input, init) => {
@@ -115,9 +115,13 @@ function mockMailbox({
     const id = url.pathname.split("/").at(-1) ?? "";
     fetchedIds.push(id);
     expect(url.searchParams.get("format")).toBe("full");
-    return id === failureId
-      ? new Response(`${content} ${sender} ${accessToken}`, { status: 400 })
-      : Response.json(rawMessage(id));
+    if (id !== failureId) {
+      return Response.json(rawMessage(id));
+    }
+    const privateMessage = `${content} ${sender} ${accessToken}`;
+    return failureReason
+      ? Response.json({ error: { errors: [{ reason: failureReason }], message: privateMessage } }, { status: 403 })
+      : new Response(privateMessage, { status: 400 });
   });
   return { fetchedIds, pages };
 }
@@ -309,7 +313,7 @@ test("logs only the run ID and error code for provider failures", async () => {
   mockMailbox({ failureId: "second" });
   expect((await sync(account.accountId, account.cookie)).status).toBe(502);
   const run = await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } });
-  const warnings = logLines.map((line) => JSON.parse(line)).filter(({ level }) => level === 40);
+  const warnings = logLines.map((line) => JSON.parse(line)).filter(({ level, event }) => level === 40 && event === undefined);
   expect(warnings).toEqual([expect.objectContaining({
     runId: run.id, errorCode: "GMAIL_REQUEST_FAILED", msg: "Initial sync failed",
   })]);
@@ -317,4 +321,28 @@ test("logs only the run ID and error code for provider failures", async () => {
   for (const sensitive of [content, sender, accessToken, refreshToken]) {
     expect(logLines.join("").includes(sensitive)).toBe(false);
   }
+});
+
+test("keeps Gmail diagnostics out of the response and logs the failed fetch position", async () => {
+  const account = await fixture();
+  const messageId = "private-message-fixture";
+  const reason = "userRateLimitExceeded";
+  mockMailbox({ ids: ["first", messageId], failureId: messageId, failureReason: reason });
+
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(502);
+  expect(result.body).toEqual({ error: { code: "GMAIL_REQUEST_FAILED", message: "Internal server error" } });
+  expect(result.raw.includes("403")).toBe(false);
+  expect(result.raw.includes(reason)).toBe(false);
+  const run = await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } });
+  const warnings = logLines.map((line) => JSON.parse(line)).filter(({ level, event }) => level === 40 && event);
+  expect(warnings).toEqual([
+    expect.objectContaining({ event: "gmail_request_failed", status: 403, reason }),
+    expect.objectContaining({ event: "sync_message_fetch_failed", runId: run.id, batchIndex: 1, batchSize: 2 }),
+  ]);
+  for (const sensitive of [messageId, sender, content, accessToken, refreshToken, "format=full"]) {
+    expect(logLines.join("").includes(sensitive)).toBe(false);
+  }
+  expect(await prisma.message.count({ where: { sourceId: account.sourceId } })).toBe(0);
+  expect(await prisma.syncCheckpoint.findUnique({ where: { connectedAccountId: account.accountId } })).toBeNull();
 });
