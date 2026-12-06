@@ -5,7 +5,7 @@
 | 0 | Foundation | Complete | 2026-12-05 |
 | 1 | Database | Complete | 2026-12-06 |
 | 2 | Authentication | Complete | 2026-12-06 |
-| 3 | Gmail integration | Not started | |
+| 3 | Gmail integration | In progress | |
 | 4 | Message processing | Not started | |
 | 5 | AI intelligence | Not started | |
 | 6 | Information management | Not started | |
@@ -63,11 +63,43 @@ typecheck, and all 113 tests with no skips. Development and production API
 smoke checks passed, the worker exited cleanly on SIGTERM, and invalid `PORT`
 configuration was rejected.
 
+## Stage 3 · Gmail integration
+
+| Task | Scope | Commit reference | Status |
+| --- | --- | --- | --- |
+| 3.1 | Add sync checkpoint and run tables | `28235c0` | Complete |
+| 3.2 | Add the Gmail client and message normalizer | `32e2f0c` | Complete |
+| 3.3 | Add and verify initial Gmail sync | `5f6cad2` | Complete on 2026-12-06 |
+| 3.3.1 | Add safe Gmail failure diagnostics | `db3a525` | Merged into `main` |
+
+### Live initial sync result
+
+Run `44233735-c13e-44e0-9670-962bb643d4f3` succeeded with trigger `manual`.
+It fetched **135** messages and stored **135**. It started at
+`2026-12-06 11:58:21.954 UTC` and finished at `2026-12-06 11:59:36.655 UTC`,
+a duration of **74.701 seconds** computed from the recorded timestamps.
+
+The checkpoint has `initialSyncCompletedAt` and `lastSuccessfulSyncAt` set to
+`2026-12-06 11:58:21.954 UTC`. `lastHistoryId` is null. Task 3.4 will record it.
+
+### Failed attempts before the diagnostic build
+
+| Started at (UTC) | Status | Trigger | Messages fetched | Messages stored | Error code |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-06 11:48:04.802 | failed | manual | 135 | 0 | `GMAIL_REQUEST_FAILED` |
+| 2026-12-06 11:48:34.998 | failed | manual | 135 | 0 | `GMAIL_REQUEST_FAILED` |
+
+The message repository now verifies source ownership before inserting a batch.
+The ownership test confirms that a mismatched row rejects the entire batch.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
 - Stage 11 must start Gmail restricted-scope verification before production.
 - The readiness runner's logger argument is optional. The HTTP route passes the API logger.
-- Message ownership is a known gap until Stage 3. The service layer must verify that a message's user matches its source owner.
-- Google refresh tokens for external Testing-mode apps with Gmail scopes expire after about seven days. Reconnect to renew access. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+- Google refresh tokens for external Testing-mode apps with Gmail scopes expire after about seven days. The December 5, 2026 authorization is subject to that limit. Reconnect to renew access. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
 - Developer-run live Google disconnect and reconnect are not yet confirmed. Automated revocation and reconnect checks use mocked Google responses.
+- The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
+- One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
+- Task 3.3 drops attachment metadata before persistence. Storing it is deferred.
+- Incremental sync and `lastHistoryId` are pending Task 3.4.
