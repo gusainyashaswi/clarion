@@ -6,9 +6,19 @@ export function currentExtractionVersion(): number {
   return EXTRACTOR_VERSION;
 }
 
+export function opportunityDeadlineView(row: { applicationDeadline: Date | null; applicationDeadlineDate: Date | null }) {
+  if (row.applicationDeadline) {
+    return { kind: "timestamp", value: row.applicationDeadline } as const;
+  }
+  if (row.applicationDeadlineDate) {
+    return { kind: "date", value: row.applicationDeadlineDate.toISOString().slice(0, 10) } as const;
+  }
+  return null;
+}
+
 export type ExtractionOutcome =
   | Extract<ExtractionResult, { status: "skipped" }>
-  | { status: "extracted"; fields: ReturnType<typeof convertExtractionTimes> }
+  | { status: "extracted"; fields: ReturnType<typeof convertExtractionTimes> & { applicationDeadlineDate: string | null } }
   | { status: "failed"; errorCode: string };
 
 export async function storeMessageExtraction({
@@ -55,6 +65,9 @@ export async function storeMessageExtraction({
       location: fields?.location ?? null,
       registrationDeadline: fields?.registrationDeadline ?? null,
       applicationDeadline: fields?.applicationDeadline ?? null,
+      // Prisma carries PostgreSQL DATE values as Date objects. The column stores only the calendar day.
+      applicationDeadlineDate: fields?.applicationDeadlineDate
+        ? new Date(`${fields.applicationDeadlineDate}T00:00:00.000Z`) : null,
       registrationUrl: registrationUrl?.url ?? null,
       skipReason: outcome.status === "skipped" ? outcome.skipReason : null,
       errorCode: outcome.status === "failed" ? outcome.errorCode : null,

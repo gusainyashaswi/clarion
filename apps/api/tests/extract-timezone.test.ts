@@ -61,7 +61,7 @@ test.each(cases)("converts %s to UTC", async (content, startLocal, endLocal, tim
   expect(await current(message.id)).toMatchObject({
     startsAt: new Date(start), endsAt: end ? new Date(end) : null, timezoneName: timezoneName ?? "Asia/Kolkata",
     registrationDeadline: new Date(timezoneName ? "2026-11-20T23:00:00Z" : "2026-11-20T12:30:00Z"),
-    extractorVersion: 2,
+    extractorVersion: 3,
   });
 });
 
@@ -71,7 +71,7 @@ test("records NO_TIME with no fields and preserves the version 1 row byte for by
     messageId: message.id, userId: message.userId, status: "extracted", kind: "event", extractorVersion: 1,
     name: "Legacy", startsAt: new Date("2026-11-25T00:00:00Z"),
   } });
-  expect(currentExtractionVersion()).toBe(2);
+  expect(currentExtractionVersion()).toBe(3);
   const extractor: Extractor = { name: "gemini", extract: vi.fn().mockResolvedValue({ status: "skipped", skipReason: "NO_TIME" }) };
   expect(await extractMessages({ extractor, kind: "event", userId: message.userId }))
     .toEqual({ scanned: 1, extracted: 0, skipped: 1, failed: 0 });

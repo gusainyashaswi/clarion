@@ -37,7 +37,7 @@ test("fills unstated fields with null and accepts a valid local time and known l
     .toEqual({ status: "skipped", skipReason: "NO_DATE" });
   expect(parseExtraction({ status: "extracted", fields: { name: "Internship" } }, "opportunity"))
     .toEqual({ status: "extracted", fields: {
-      name: "Internship", organizer: null, timezoneName: null, registrationUrl: null, applicationDeadlineLocal: null,
+      name: "Internship", organizer: null, timezoneName: null, registrationUrl: null, applicationDeadlineLocal: null, applicationDeadlineDate: null,
     } });
 });
 
@@ -84,4 +84,32 @@ test("Ollama extraction runs in JSON mode with thinking and streaming off by def
   expect(JSON.parse(String(request?.body))).toEqual({
     model: "fixture", format: "json", think: false, stream: false, prompt: buildExtractionPrompt(input),
   });
+});
+
+test("opportunity prompt separates date-only and timed deadlines", () => {
+  const prompt = buildExtractionPrompt({ ...input, kind: "opportunity" });
+  expect(prompt).toContain("When the message gives a day but no time, set applicationDeadlineDate");
+  expect(prompt).toContain("Set exactly one deadline field");
+  expect(prompt).toContain("Do not convert either deadline to UTC or add an offset");
+});
+
+test("parses a date-only opportunity deadline as a calendar date", () => {
+  expect(parseExtraction({
+    status: "extracted", fields: { name: "Fixture", applicationDeadlineDate: "2026-11-27" },
+  }, "opportunity")).toMatchObject({
+    status: "extracted", fields: { applicationDeadlineLocal: null, applicationDeadlineDate: "2026-11-27" },
+  });
+});
+
+test.each([
+  ["both deadline fields", { applicationDeadlineLocal: "2026-11-27T17:00", applicationDeadlineDate: "2026-11-27" }],
+  ["date in local field", { applicationDeadlineLocal: "2026-11-27" }],
+  ["February 30", { applicationDeadlineDate: "2026-02-30" }],
+  ["month 13", { applicationDeadlineDate: "2026-13-01" }],
+  ["Zulu suffix", { applicationDeadlineLocal: "2026-11-27T17:00Z" }],
+  ["offset", { applicationDeadlineLocal: "2026-11-27T17:00+05:30" }],
+  ["unlisted registration URL", { registrationUrl: "https://example.test/unlisted" }],
+])("rejects opportunity output with %s", (_case, fields) => {
+  expect(() => parseExtraction({ status: "extracted", fields: { name: "Fixture", ...fields } }, "opportunity", [link]))
+    .toThrow(expect.objectContaining({ code: "AI_INVALID_OUTPUT" }));
 });

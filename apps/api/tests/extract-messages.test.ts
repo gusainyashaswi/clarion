@@ -3,7 +3,7 @@ import { CLASSIFIER_VERSION, EXTRACTOR_VERSION, type Category, type ExtractionKi
 import { prisma } from "@clarion/database";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import { extractMessages } from "../src/modules/extraction/extract-messages.js";
-import { storeMessageExtraction } from "../src/modules/extraction/extractions.repository.js";
+import { opportunityDeadlineView, storeMessageExtraction } from "../src/modules/extraction/extractions.repository.js";
 
 const { logs } = vi.hoisted(() => ({ logs: [] as string[] }));
 vi.mock("@clarion/shared", async (importOriginal) => {
@@ -108,13 +108,15 @@ test("stores an opportunity deadline and discards URLs absent from the message",
   const { extractor, extract } = mockExtractor();
   extract.mockResolvedValue({ status: "extracted", fields: {
     name: "Fixture internship", organizer: null, timezoneName: "Europe/Paris",
-    applicationDeadlineLocal: "2038-05-18T09:00", registrationUrl: "https://example.test/invented",
+    applicationDeadlineLocal: "2038-05-18T09:00", applicationDeadlineDate: null, registrationUrl: "https://example.test/invented",
   } });
   expect(await extractMessages({ userId, extractor, kind: "opportunity" }))
     .toEqual({ scanned: 1, extracted: 1, skipped: 0, failed: 0 });
-  expect(await extractionFor(message.id, "opportunity")).toMatchObject({
-    status: "extracted", applicationDeadline: new Date("2038-05-18T07:00:00Z"), startsAt: null, registrationUrl: null,
+  const row = await extractionFor(message.id, "opportunity");
+  expect(row).toMatchObject({
+    status: "extracted", applicationDeadlineDate: null, applicationDeadline: new Date("2038-05-18T07:00:00Z"), startsAt: null, registrationUrl: null,
   });
+  expect(opportunityDeadlineView(row)).toEqual({ kind: "timestamp", value: new Date("2038-05-18T07:00:00Z") });
 });
 
 test("fails invalid dates safely, continues through the cursor and retries the same row", async () => {
@@ -144,4 +146,28 @@ test("rejects an extraction with a mismatched owner", async () => {
     extractedProvider: "gemini", extractedModel: "fixture-model",
   })).rejects.toThrow("EXTRACTION_OWNER_MISMATCH");
   expect(await prisma.messageExtraction.count({ where: { messageId: message.id } })).toBe(0);
+});
+
+test("stores a date-only opportunity deadline and leaves prior extraction versions untouched", async () => {
+  const { userId, messages: [message] } = await fixture(["opportunity"]);
+  const before = await Promise.all([1, 2].map((extractorVersion) => prisma.messageExtraction.create({
+    data: { messageId: message.id, userId, kind: "opportunity", status: "skipped", skipReason: "NOT_OPPORTUNITY", extractorVersion },
+  })));
+  const { extractor, extract } = mockExtractor();
+  extract.mockResolvedValue({ status: "extracted", fields: {
+    name: "Fixture opportunity", organizer: null, registrationUrl: null, timezoneName: "America/Los_Angeles",
+    applicationDeadlineLocal: null, applicationDeadlineDate: "2026-11-27",
+  } });
+  expect(await extractMessages({ userId, extractor, kind: "opportunity" }))
+    .toEqual({ scanned: 1, extracted: 1, skipped: 0, failed: 0 });
+  const row = await extractionFor(message.id, "opportunity");
+  expect(row).toMatchObject({
+    extractorVersion: 3, status: "extracted", applicationDeadline: null,
+    applicationDeadlineDate: new Date("2026-11-27T00:00:00.000Z"),
+  });
+  expect(opportunityDeadlineView(row)).toEqual({ kind: "date", value: "2026-11-27" });
+  expect(opportunityDeadlineView({ applicationDeadline: null, applicationDeadlineDate: null })).toBeNull();
+  expect(await prisma.messageExtraction.findMany({
+    where: { messageId: message.id, extractorVersion: { in: [1, 2] } }, orderBy: { extractorVersion: "asc" },
+  })).toEqual(before);
 });
