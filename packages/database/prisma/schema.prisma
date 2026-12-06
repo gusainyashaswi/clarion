@@ -24,6 +24,7 @@ model User {
 
   connectedAccounts ConnectedAccount[]
   syncRuns          SyncRun[]
+  messageUrls       MessageUrl[]
 
   @@map("users")
 }
@@ -129,6 +130,7 @@ model Message {
   source             Source                  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   sourceSpace        SourceSpace?            @relation(fields: [sourceSpaceId], references: [id], onDelete: SetNull)
   attachments        MessageAttachment[]
+  urls               MessageUrl[]
 
   @@unique([sourceId, externalId])
   @@index([userId])
@@ -136,6 +138,24 @@ model Message {
   @@index([sourceId])
   @@index([sourceSpaceId])
   @@map("messages")
+}
+
+model MessageUrl {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// Stored after tracking-parameter removal. Extraction discards URLs with credentials.
+  url       String
+  host      String
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, url])
+  @@index([messageId])
+  @@index([userId])
+  @@map("message_urls")
 }
 
 model MessageAttachment {
