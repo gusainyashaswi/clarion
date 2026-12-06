@@ -84,11 +84,16 @@ function denyRefresh() {
   });
 }
 
+const profileId = "private-profile-cursor";
+const finalHistoryId = "private-final-cursor";
+
 function mockMailbox({
-  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false,
-}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean } = {}) {
+  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false, historyPages = [[]], historyExpired = false,
+}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean; historyPages?: string[][]; historyExpired?: boolean } = {}) {
   const fetchedIds: string[] = [];
   const pages: URL[] = [];
+  const historyQueries: URLSearchParams[] = [];
+  const calls: string[] = [];
   providerFetch.mockImplementation(async (input, init) => {
     if (String(input) === tokenEndpoint) {
       const params = init?.body as URLSearchParams;
@@ -99,6 +104,28 @@ function mockMailbox({
     const url = new URL(String(input));
     expect(url.origin).toBe("https://gmail.googleapis.com");
     expect(new Headers(init?.headers).get("authorization") === `Bearer ${accessToken}`).toBe(true);
+    const resource = url.pathname.split("/").at(-1) ?? "";
+    calls.push(resource);
+    if (resource === "profile") {
+      return Response.json({ historyId: profileId });
+    }
+    if (resource === "history") {
+      historyQueries.push(url.searchParams);
+      expect(url.searchParams.get("historyTypes")).toBe("messageAdded");
+      if (unauthorized || historyExpired) {
+        return new Response(null, { status: unauthorized ? 401 : 404 });
+      }
+      const index = Number(url.searchParams.get("pageToken") ?? 0);
+      const last = index === historyPages.length - 1;
+      return Response.json({
+        history: historyPages[index].map((id) => ({
+          messages: [{ id: "ignored-generic-id" }],
+          messagesAdded: [{ message: { id } }],
+        })),
+        historyId: last ? finalHistoryId : undefined,
+        nextPageToken: last ? undefined : String(index + 1),
+      });
+    }
     if (url.origin + url.pathname === devGoogleBase) {
       pages.push(url);
       if (unauthorized) {
@@ -123,7 +150,7 @@ function mockMailbox({
       ? Response.json({ error: { errors: [{ reason: failureReason }], message: privateMessage } }, { status: 403 })
       : new Response(privateMessage, { status: 400 });
   });
-  return { fetchedIds, pages };
+  return { fetchedIds, pages, calls, historyQueries };
 }
 
 async function sync(accountId: string, cookie?: string) {
@@ -160,13 +187,14 @@ function messageRow(userId: string, sourceId: string, externalId: string): SyncM
 test("runs a manual sync across pages and returns the actual counts", async () => {
   const account = await fixture();
   vi.stubEnv("SYNC_INITIAL_WINDOW_DAYS", "45");
-  const { fetchedIds, pages } = mockMailbox({ ids: ["first", "first"], nextPageIds: ["first", "second"] });
+  const { fetchedIds, pages, calls } = mockMailbox({ ids: ["first", "first"], nextPageIds: ["first", "second"] });
   const result = await sync(account.accountId, account.cookie);
   expect(result.status).toBe(200);
   expect(result.body).toEqual({ run: {
     id: expect.any(String), status: "succeeded", trigger: "manual", startedAt: expect.any(String),
     finishedAt: expect.any(String), messagesFetched: 4, messagesStored: 2,
   } });
+  expect(calls.slice(0, 2)).toEqual(["profile", "messages"]);
   expect(fetchedIds).toEqual(["first", "second"]);
   expect(pages.map((page) => page.searchParams.get("pageToken"))).toEqual([null, "next"]);
   expect(pages[0].searchParams.get("q")).toBe(
@@ -200,16 +228,27 @@ test("skips IDs that are already stored for the source", async () => {
   expect(rows).toContainEqual({ id: existing.id, externalId: "first" });
 });
 
-test("refuses a second initial sync without creating a run", async () => {
+test("a second POST uses the pre-list cursor and picks up mail delivered during the first run", async () => {
   const account = await fixture();
-  mockMailbox({ ids: [] });
+  const { calls, historyQueries, fetchedIds } = mockMailbox({
+    ids: [], historyPages: [["private-new-mail", "private-other-mail"]],
+  });
   expect((await sync(account.accountId, account.cookie)).status).toBe(200);
-  const calls = providerFetch.mock.calls.length;
   const result = await sync(account.accountId, account.cookie);
-  expect(result.status).toBe(409);
-  expect(result.body.error.code).toBe("INITIAL_SYNC_ALREADY_DONE");
-  expect(await runCount(account.accountId)).toBe(1);
-  expect(providerFetch).toHaveBeenCalledTimes(calls);
+  expect(result.status).toBe(200);
+  expect(result.body.run).toMatchObject({ status: "succeeded", messagesFetched: 2, messagesStored: 2 });
+  expect(result.body.run).not.toHaveProperty("path");
+  expect(calls).toEqual(["profile", "messages", "history", "private-new-mail", "private-other-mail"]);
+  expect(fetchedIds).toEqual(["private-new-mail", "private-other-mail"]);
+  expect(historyQueries[0].get("startHistoryId")).toBe(profileId);
+  expect(await runCount(account.accountId)).toBe(2);
+  expect(await checkpointFor(account.accountId)).toMatchObject({ lastHistoryId: finalHistoryId });
+  expect(logLines.map((line) => JSON.parse(line))).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path: "incremental", messagesStored: 2 }),
+  ]));
+  for (const sensitive of [profileId, finalHistoryId, ...fetchedIds, content, sender, accessToken, refreshToken]) {
+    expect(logLines.join("").includes(sensitive)).toBe(false);
+  }
 });
 
 test("records the initial checkpoint only after success", async () => {
@@ -220,7 +259,7 @@ test("records the initial checkpoint only after success", async () => {
   const checkpoint = await prisma.syncCheckpoint.findUniqueOrThrow({ where: { connectedAccountId: account.accountId } });
   const startedAt = new Date(result.body.run.startedAt);
   expect(checkpoint).toMatchObject({
-    initialSyncCompletedAt: startedAt, lastSuccessfulSyncAt: startedAt, lastHistoryId: null,
+    initialSyncCompletedAt: startedAt, lastSuccessfulSyncAt: startedAt, lastHistoryId: profileId,
   });
 });
 
@@ -308,14 +347,14 @@ test("omits message content and sender addresses from run records and responses"
   expect(result.raw.includes(content)).toBe(false);
 });
 
-test("logs only the run ID and error code for provider failures", async () => {
+test("logs safe run diagnostics for provider failures", async () => {
   const account = await fixture();
   mockMailbox({ failureId: "second" });
   expect((await sync(account.accountId, account.cookie)).status).toBe(502);
   const run = await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } });
   const warnings = logLines.map((line) => JSON.parse(line)).filter(({ level, event }) => level === 40 && event === undefined);
   expect(warnings).toEqual([expect.objectContaining({
-    runId: run.id, errorCode: "GMAIL_REQUEST_FAILED", msg: "Initial sync failed",
+    runId: run.id, errorCode: "GMAIL_REQUEST_FAILED", path: "initial", msg: "Gmail sync failed",
   })]);
   expect(warnings[0]).not.toHaveProperty("err");
   for (const sensitive of [content, sender, accessToken, refreshToken]) {
@@ -345,4 +384,98 @@ test("keeps Gmail diagnostics out of the response and logs the failed fetch posi
   }
   expect(await prisma.message.count({ where: { sourceId: account.sourceId } })).toBe(0);
   expect(await prisma.syncCheckpoint.findUnique({ where: { connectedAccountId: account.accountId } })).toBeNull();
+});
+
+const originalCursor = "private-original-cursor";
+
+function checkpointFor(connectedAccountId: string) {
+  return prisma.syncCheckpoint.findUniqueOrThrow({ where: { connectedAccountId } });
+}
+
+function seedCheckpoint(connectedAccountId: string, lastHistoryId: string | null = originalCursor) {
+  return prisma.syncCheckpoint.create({
+    data: { connectedAccountId, lastHistoryId, initialSyncCompletedAt: sentAt, lastSuccessfulSyncAt: sentAt },
+  });
+}
+
+test("backfills a completed checkpoint with no cursor", async () => {
+  const account = await fixture();
+  await seedCheckpoint(account.accountId, null);
+  const { calls } = mockMailbox({ ids: [] });
+  expect((await sync(account.accountId, account.cookie)).status).toBe(200);
+  expect(calls).toEqual(["profile", "messages"]);
+  expect(await checkpointFor(account.accountId)).toMatchObject({ lastHistoryId: profileId });
+});
+
+test("collects history pages, skips stored IDs, and deduplicates new IDs", async () => {
+  const account = await fixture();
+  await seedCheckpoint(account.accountId);
+  await prisma.message.create({ data: messageRow(account.userId, account.sourceId, "stored") });
+  const { historyQueries, fetchedIds, calls } = mockMailbox({
+    historyPages: [["stored", "new-one", "new-one"], ["new-one", "new-two"]],
+  });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
+  expect(result.body.run).toMatchObject({ messagesFetched: 3, messagesStored: 2 });
+  expect(fetchedIds).toEqual(["new-one", "new-two"]);
+  expect(calls).toEqual(["history", "history", "new-one", "new-two"]);
+  expect(historyQueries.map((query) => query.get("startHistoryId"))).toEqual([originalCursor, originalCursor]);
+  expect(historyQueries.map((query) => query.get("pageToken"))).toEqual([null, "1"]);
+  expect(await checkpointFor(account.accountId)).toMatchObject({
+    lastHistoryId: finalHistoryId, initialSyncCompletedAt: sentAt,
+    lastSuccessfulSyncAt: new Date(result.body.run.startedAt),
+  });
+});
+
+test("advances the cursor for an empty history response", async () => {
+  const account = await fixture();
+  await seedCheckpoint(account.accountId);
+  const { calls } = mockMailbox();
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
+  expect(result.body.run).toMatchObject({ messagesFetched: 0, messagesStored: 0 });
+  expect(calls).toEqual(["history"]);
+  expect(await checkpointFor(account.accountId)).toMatchObject({ lastHistoryId: finalHistoryId });
+});
+
+test("recovers from expired history with a windowed re-list and preserves the initial timestamp", async () => {
+  const account = await fixture();
+  await seedCheckpoint(account.accountId);
+  await prisma.message.create({ data: messageRow(account.userId, account.sourceId, "stored") });
+  const { calls } = mockMailbox({ historyExpired: true, ids: ["stored", "missing"] });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
+  expect(result.body.run).toMatchObject({ trigger: "manual", messagesFetched: 2, messagesStored: 1 });
+  expect(calls).toEqual(["history", "profile", "messages", "missing"]);
+  expect(await checkpointFor(account.accountId)).toMatchObject({
+    lastHistoryId: profileId, initialSyncCompletedAt: sentAt,
+  });
+  expect(logLines.map((line) => JSON.parse(line))).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path: "fallback" }),
+  ]));
+});
+
+test("an incremental fetch failure leaves the checkpoint and message storage unchanged", async () => {
+  const account = await fixture();
+  const checkpoint = await seedCheckpoint(account.accountId);
+  mockMailbox({ historyPages: [["first", "second"]], failureId: "second" });
+  expect((await sync(account.accountId, account.cookie)).status).toBe(502);
+  expect(await checkpointFor(account.accountId)).toEqual(checkpoint);
+  expect(await prisma.message.count({ where: { sourceId: account.sourceId } })).toBe(0);
+  expect(await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } }))
+    .toMatchObject({ status: "failed", errorCode: "GMAIL_REQUEST_FAILED", messagesStored: 0 });
+});
+
+test("an incremental 401 marks the account errored and retains its checkpoint", async () => {
+  const account = await fixture();
+  const checkpoint = await seedCheckpoint(account.accountId);
+  const { calls } = mockMailbox({ unauthorized: true });
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(401);
+  expect(calls).toEqual(["history"]);
+  expect(await checkpointFor(account.accountId)).toEqual(checkpoint);
+  expect(await prisma.connectedAccount.findUniqueOrThrow({ where: { id: account.accountId } }))
+    .toMatchObject({ status: "error" });
+  expect(await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } }))
+    .toMatchObject({ status: "failed", errorCode: "GMAIL_UNAUTHORIZED", messagesStored: 0 });
 });

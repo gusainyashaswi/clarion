@@ -26,7 +26,6 @@ export async function findActiveGmailAccountForUser(userId: string, accountId: s
     },
     select: {
       id: true, userId: true, source: { select: { id: true } },
-      syncCheckpoint: { select: { initialSyncCompletedAt: true } },
     },
   });
 }
@@ -102,12 +101,21 @@ export async function upsertSyncCheckpoint({ connectedAccountId, ...data }: Sync
   });
 }
 
-export async function completeInitialSync(input: {
+export async function readCheckpoint(connectedAccountId: string, store?: SyncStore) {
+  const database = store ?? (await import("@clarion/database")).prisma;
+  return database.syncCheckpoint.findUnique({
+    where: { connectedAccountId },
+    select: { id: true, lastHistoryId: true, initialSyncCompletedAt: true, lastSuccessfulSyncAt: true, updatedAt: true },
+  });
+}
+
+export async function completeSync(input: {
   userId: string; accountId: string; sourceId: string; runId: string;
-  now: Date; messagesFetched: number; rows: SyncMessageRow[];
+  previousCheckpoint: Awaited<ReturnType<typeof readCheckpoint>>;
+  checkpoint: SyncCheckpoint; messagesFetched: number; rows: SyncMessageRow[];
 }) {
   const { prisma } = await import("@clarion/database");
-  const { userId, accountId, sourceId, runId, now, messagesFetched, rows } = input;
+  const { userId, accountId, sourceId, runId, previousCheckpoint, checkpoint, messagesFetched, rows } = input;
   return prisma.$transaction(async (transaction) => {
     const messagesStored = await insertMessagesIfAbsent(rows, transaction);
     // Serialize checkpoint publication and recheck the account after provider I/O.
@@ -120,17 +128,14 @@ export async function completeInitialSync(input: {
     if (!accounts.length) {
       throw new AppError("Connected account is inactive", 409, "ACCOUNT_INACTIVE", true);
     }
-    const checkpoint = await transaction.syncCheckpoint.findUnique({
-      where: { connectedAccountId: accountId }, select: { initialSyncCompletedAt: true },
-    });
-    if (checkpoint?.initialSyncCompletedAt) {
-      throw new AppError("Initial sync already completed", 409, "INITIAL_SYNC_ALREADY_DONE", true);
+    const current = await readCheckpoint(accountId, transaction);
+    if (current?.id !== previousCheckpoint?.id ||
+        current?.lastHistoryId !== previousCheckpoint?.lastHistoryId ||
+        current?.updatedAt.getTime() !== previousCheckpoint?.updatedAt.getTime()) {
+      throw new AppError("Sync checkpoint changed during this run", 409, "SYNC_CHECKPOINT_CHANGED", true);
     }
 
-    await upsertSyncCheckpoint({
-      connectedAccountId: accountId, lastHistoryId: null,
-      lastSuccessfulSyncAt: now, initialSyncCompletedAt: now,
-    }, transaction);
+    await upsertSyncCheckpoint(checkpoint, transaction);
     return finishSyncRun({
       runId, status: "succeeded", finishedAt: new Date(), messagesFetched,
       messagesStored, errorCode: null,
