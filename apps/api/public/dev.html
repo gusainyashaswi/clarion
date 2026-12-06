@@ -118,6 +118,11 @@
     </section>
 
     <section>
+      <h2>Messages</h2>
+      <p id="messages-summary" role="status"></p>
+    </section>
+
+    <section>
       <h2>Last result</h2>
       <p id="result" role="status">No actions yet.</p>
     </section>
@@ -128,7 +133,9 @@
     const result = document.querySelector("#result");
     const accounts = document.querySelector("#accounts");
     const accountsStatus = document.querySelector("#accounts-status");
+    const messagesSummary = document.querySelector("#messages-summary");
     let accountsRequest = 0;
+    let messagesRequest = 0;
 
     async function api(path, options) {
       const response = await fetch(path, { ...options, credentials: "same-origin" });
@@ -201,6 +208,23 @@
       }
     }
 
+    async function refreshMessages() {
+      const request = ++messagesRequest;
+      messagesSummary.textContent = "";
+      try {
+        const { response, body } = await api("/api/v1/messages/summary");
+        if (request !== messagesRequest || !response.ok) {
+          return;
+        }
+        const { pending, processed, failed, total } = body.summary;
+        if ([pending, processed, failed, total].every(Number.isSafeInteger)) {
+          messagesSummary.textContent = `Pending: ${pending} · Processed: ${processed} · Failed: ${failed} · Total: ${total}`;
+        }
+      } catch {
+        // Leave the counts blank if the summary could not be loaded.
+      }
+    }
+
     async function runAction(button, path, options, success, checkSession) {
       button.disabled = true;
       try {
@@ -216,7 +240,7 @@
         result.textContent = "Could not complete the request.";
       } finally {
         if (checkSession) {
-          await Promise.all([refreshSession(), refreshAccounts()]);
+          await Promise.all([refreshSession(), refreshAccounts(), refreshMessages()]);
         }
         button.disabled = false;
       }
@@ -244,6 +268,7 @@
     window.addEventListener("pageshow", () => {
       void refreshSession();
       void refreshAccounts();
+      void refreshMessages();
     });
   </script>
 </body>

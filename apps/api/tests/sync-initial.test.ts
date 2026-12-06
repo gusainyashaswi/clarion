@@ -8,6 +8,7 @@ import { createApp } from "../src/index.js";
 import { upsertGoogleAccount } from "../src/modules/accounts/accounts.repository.js";
 import { encryptToken } from "../src/modules/accounts/token-crypto.js";
 import { generateSessionToken, hashSessionToken } from "../src/modules/auth/session-token.js";
+import { NORMALIZER_VERSION } from "../src/modules/gmail/gmail-normalize.js";
 import { insertMessagesIfAbsent, type SyncMessageRow } from "../src/modules/sync/sync.repository.js";
 
 const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
@@ -180,7 +181,7 @@ function runCount(connectedAccountId: string) {
 function messageRow(userId: string, sourceId: string, externalId: string): SyncMessageRow {
   return {
     userId, sourceId, sourceSpaceId: null, externalId, conversationId: "fixture-thread",
-    sender, recipients: [], subject: null, content, sentAt, metadata: { labelIds: [], snippetLength: 0 },
+    sender, recipients: [], subject: null, content, sentAt, normalizerVersion: NORMALIZER_VERSION, metadata: { labelIds: [], snippetLength: 0 },
   };
 }
 
@@ -196,6 +197,13 @@ test("runs a manual sync across pages and returns the actual counts", async () =
   } });
   expect(calls.slice(0, 2)).toEqual(["profile", "messages"]);
   expect(fetchedIds).toEqual(["first", "second"]);
+  const stored = await prisma.message.findMany({
+    where: { sourceId: account.sourceId },
+    select: { normalizerVersion: true, processingStatus: true, processedAt: true },
+  });
+  expect(stored).toEqual(Array.from({ length: 2 }, () => ({
+    normalizerVersion: NORMALIZER_VERSION, processingStatus: "pending", processedAt: null,
+  })));
   expect(pages.map((page) => page.searchParams.get("pageToken"))).toEqual([null, "next"]);
   expect(pages[0].searchParams.get("q")).toBe(
     `after:${Math.floor(Date.parse(result.body.run.startedAt) / 1000) - 45 * 86_400}`,

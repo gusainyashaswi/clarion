@@ -10,6 +10,7 @@ export interface SyncMessageRow extends Pick<NormalizedMessage,
   sourceId: string;
   sourceSpaceId: null;
   sentAt: Date;
+  normalizerVersion: number;
 }
 
 const runFields = {
