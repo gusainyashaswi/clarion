@@ -100,29 +100,39 @@ model SourceSpace {
   @@map("source_spaces")
 }
 
+enum MessageProcessingStatus {
+  pending
+  processed
+  failed
+}
+
 model Message {
-  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId         String              @map("user_id") @db.Uuid
-  sourceId       String              @map("source_id") @db.Uuid
+  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String                  @map("user_id") @db.Uuid
+  sourceId           String                  @map("source_id") @db.Uuid
   /// Provider message IDs are unique per source and may recur in another source.
-  externalId     String              @map("external_id")
-  conversationId String?             @map("conversation_id")
-  sender         String
-  recipients     String[]            @default([])
-  subject        String?
-  content        String
-  sentAt         DateTime            @map("sent_at") @db.Timestamptz(3)
-  sourceSpaceId  String?             @map("source_space_id") @db.Uuid
-  metadata       Json?
-  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  source         Source              @relation(fields: [sourceId], references: [id], onDelete: Cascade)
-  sourceSpace    SourceSpace?        @relation(fields: [sourceSpaceId], references: [id], onDelete: SetNull)
-  attachments    MessageAttachment[]
+  externalId         String                  @map("external_id")
+  conversationId     String?                 @map("conversation_id")
+  sender             String
+  recipients         String[]                @default([])
+  subject            String?
+  content            String
+  sentAt             DateTime                @map("sent_at") @db.Timestamptz(3)
+  sourceSpaceId      String?                 @map("source_space_id") @db.Uuid
+  metadata           Json?
+  processingStatus   MessageProcessingStatus @default(pending) @map("processing_status")
+  processedAt        DateTime?               @map("processed_at") @db.Timestamptz(3)
+  normalizerVersion  Int                     @default(1) @map("normalizer_version")
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user               User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source             Source                  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  sourceSpace        SourceSpace?            @relation(fields: [sourceSpaceId], references: [id], onDelete: SetNull)
+  attachments        MessageAttachment[]
 
   @@unique([sourceId, externalId])
   @@index([userId])
+  @@index([userId, processingStatus])
   @@index([sourceId])
   @@index([sourceSpaceId])
   @@map("messages")

@@ -3,7 +3,7 @@ import { AppError } from "../../errors/app-error.js";
 import { findAccountForUser } from "../accounts/accounts.repository.js";
 import { getFreshAccessToken } from "../accounts/accounts.service.js";
 import { getMessage, getProfileHistoryId, listHistoryMessageIds, listMessageIds, type GmailMessage } from "../gmail/gmail-client.js";
-import { normalizeGmailMessage } from "../gmail/gmail-normalize.js";
+import { NORMALIZER_VERSION, normalizeGmailMessage } from "../gmail/gmail-normalize.js";
 import {
   completeSync, createSyncRun, existingExternalIds, findActiveGmailAccountForUser,
   finishSyncRun, markSyncAccountError, readCheckpoint, type SyncMessageRow,
@@ -64,7 +64,7 @@ export async function runSync(
           userId, sourceId, sourceSpaceId: null,
           externalId: message.externalId, conversationId: message.conversationId, sender: message.sender,
           recipients: message.recipients, subject: message.subject, content: message.content,
-          sentAt: message.timestamp, metadata: message.metadata,
+          sentAt: message.timestamp, metadata: message.metadata, normalizerVersion: NORMALIZER_VERSION,
         });
       }
     }

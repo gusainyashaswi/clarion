@@ -1,6 +1,8 @@
 import type { NormalizedMessage } from "@clarion/shared";
 import type { GmailMessage, GmailMessagePart } from "./gmail-client.js";
 
+export const NORMALIZER_VERSION = 1;
+
 function addressFromHeader(value: string): string | undefined {
   const candidate = (/<([^<>]+)>/.exec(value)?.[1] ?? value).trim();
   return /^[^\s<>@,;]+@[^\s<>@,;]+$/.test(candidate) ? candidate.toLowerCase() : undefined;

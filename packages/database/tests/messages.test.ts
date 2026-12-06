@@ -93,6 +93,28 @@ describe.skipIf(!hasDatabaseUrl)(
       `).resolves.toEqual([{ recipients: [] }]);
     });
 
+    test("defaults message processing state and accepts processed and failed", async () => {
+      const user = await createUser();
+      const source = await createSource(user.id);
+      const message = await prisma.message.create({ data: messageData(source) });
+      expect(message).toMatchObject({ processingStatus: "pending", normalizerVersion: 1, processedAt: null });
+
+      const processedAt = new Date("2026-01-01T01:00:00.137Z");
+      await expect(prisma.message.update({
+        where: { id: message.id }, data: { processingStatus: "processed", processedAt },
+      })).resolves.toMatchObject({ processingStatus: "processed", processedAt });
+      await expect(prisma.message.create({
+        data: { ...messageData(source), processingStatus: "failed" },
+      })).resolves.toMatchObject({ processingStatus: "failed" });
+    });
+
+    test("rejects an invalid message processing status in PostgreSQL", async () => {
+      await expect(prisma.$queryRaw`SELECT 'unknown'::"MessageProcessingStatus"`).rejects.toMatchObject({
+        code: "P2010",
+        meta: { driverAdapterError: { cause: { originalCode: "22P02" } } },
+      });
+    });
+
     test("rejects duplicate external IDs within the same source", async () => {
       const user = await createUser();
       const source = await createSource(user.id);
