@@ -4,9 +4,9 @@ import { buildExtractionPrompt, createExtractor, parseExtraction, type Extractio
 const link = "https://example.test/register";
 const input: ExtractionInput = {
   kind: "event", sender: "fixture@example.test", subject: "Invitation", content: "Join us tomorrow.",
-  knownUrls: [link], referenceTimeIso: "2038-05-17T12:00:00.000Z",
+  knownUrls: [link], referenceTimeIso: "2038-05-17T17:30:00.000+05:30",
 };
-const raw = { status: "extracted", fields: { name: "Fixture event", startsAt: "2038-05-18T09:00:00-04:00", registrationUrl: link } };
+const raw = { status: "extracted", fields: { name: "Fixture event", startLocal: "2038-05-18T09:00", registrationUrl: link } };
 const network = vi.fn<typeof fetch>();
 beforeEach(() => {
   network.mockReset().mockRejectedValue(new Error("Unexpected global fetch"));
@@ -20,33 +20,37 @@ afterEach(() => {
 test("prompt grounds relative dates, treats email as untrusted and limits dates and links", () => {
   const prompt = buildExtractionPrompt(input);
   for (const phrase of [
-    input.referenceTimeIso, "untrusted data", "only from knownUrls", "without an explicit date with NO_DATE",
-    "Unstated fields must be null", "registrationDeadline",
+    input.referenceTimeIso, "untrusted data", "only from knownUrls", "without an explicit or resolvable date with NO_DATE",
+    "Unstated fields must be null", "Do not convert to UTC", "Do not add an offset", "NO_TIME", "registrationDeadlineLocal",
   ]) {
     expect(prompt).toContain(phrase);
   }
-  expect(buildExtractionPrompt({ ...input, kind: "opportunity" })).toContain("applicationDeadline");
+  expect(buildExtractionPrompt({ ...input, kind: "opportunity" })).toContain("applicationDeadlineLocal");
 });
 
-test("fills unstated fields with null and accepts a valid explicitly offset date and known link", () => {
+test("fills unstated fields with null and accepts a valid local time and known link", () => {
   expect(parseExtraction(raw, "event", [link])).toEqual({
     status: "extracted",
-    fields: { ...raw.fields, organizer: null, endsAt: null, timezoneName: null, location: null, registrationDeadline: null },
+    fields: { ...raw.fields, organizer: null, endLocal: null, timezoneName: null, location: null, registrationDeadlineLocal: null },
   });
   expect(parseExtraction({ status: "skipped", skipReason: "NO_DATE" }, "event"))
     .toEqual({ status: "skipped", skipReason: "NO_DATE" });
   expect(parseExtraction({ status: "extracted", fields: { name: "Internship" } }, "opportunity"))
     .toEqual({ status: "extracted", fields: {
-      name: "Internship", organizer: null, timezoneName: null, registrationUrl: null, applicationDeadline: null,
+      name: "Internship", organizer: null, timezoneName: null, registrationUrl: null, applicationDeadlineLocal: null,
     } });
 });
 
 test.each([
   ["missing name", { ...raw, fields: { ...raw.fields, name: undefined } }],
   ["unknown URL", { ...raw, fields: { ...raw.fields, registrationUrl: "https://example.test/unknown" } }],
-  ["invalid date", { ...raw, fields: { ...raw.fields, startsAt: "2038-02-30T09:00:00Z" } }],
-  ["missing offset", { ...raw, fields: { ...raw.fields, startsAt: "2038-05-18T09:00:00" } }],
-  ["missing event date", { ...raw, fields: { ...raw.fields, startsAt: null } }],
+  ["invalid date", { ...raw, fields: { ...raw.fields, startLocal: "2038-02-30T09:00" } }],
+  ["seconds", { ...raw, fields: { ...raw.fields, startLocal: "2038-05-18T09:00:00" } }],
+  ["Z suffix", { ...raw, fields: { ...raw.fields, startLocal: "2038-05-18T09:00Z" } }],
+  ["positive offset", { ...raw, fields: { ...raw.fields, startLocal: "2038-05-18T09:00+05:30" } }],
+  ["negative offset", { ...raw, fields: { ...raw.fields, startLocal: "2038-05-18T09:00-04:00" } }],
+  ["date-only value", { ...raw, fields: { ...raw.fields, startLocal: "2038-05-18" } }],
+  ["missing event date", { ...raw, fields: { ...raw.fields, startLocal: null } }],
 ])("rejects %s with a safe error code", (_name, value) => {
   expect(() => parseExtraction(value, "event", [link])).toThrow(expect.objectContaining({ code: "AI_INVALID_OUTPUT" }));
 });
