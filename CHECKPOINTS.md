@@ -5,7 +5,7 @@
 | 0 | Foundation | Complete | 2026-12-05 |
 | 1 | Database | Complete | 2026-12-06 |
 | 2 | Authentication | Complete | 2026-12-06 |
-| 3 | Gmail integration | In progress | |
+| 3 | Gmail integration | Complete | 2026-12-06 |
 | 4 | Message processing | Not started | |
 | 5 | AI intelligence | Not started | |
 | 6 | Information management | Not started | |
@@ -71,6 +71,9 @@ configuration was rejected.
 | 3.2 | Add the Gmail client and message normalizer | `32e2f0c` | Complete |
 | 3.3 | Add and verify initial Gmail sync | `5f6cad2` | Complete on 2026-12-06 |
 | 3.3.1 | Add safe Gmail failure diagnostics | `db3a525` | Merged into `main` |
+| 3.3.2 | Record the live initial sync result | `b767e8b` | Complete |
+| 3.4 | Add incremental Gmail sync | `0818ed6` | Complete |
+| 3.4.1 | Preserve the original initial sync time during cursor backfill | `6bb1642` | Complete |
 
 ### Live initial sync result
 
@@ -79,8 +82,25 @@ It fetched **135** messages and stored **135**. It started at
 `2026-12-06 11:58:21.954 UTC` and finished at `2026-12-06 11:59:36.655 UTC`,
 a duration of **74.701 seconds** computed from the recorded timestamps.
 
-The checkpoint has `initialSyncCompletedAt` and `lastSuccessfulSyncAt` set to
-`2026-12-06 11:58:21.954 UTC`. `lastHistoryId` is null. Task 3.4 will record it.
+After this run, the checkpoint had `initialSyncCompletedAt` and
+`lastSuccessfulSyncAt` set to `2026-12-06 11:58:21.954 UTC`. The history cursor
+was still unset.
+
+### Live incremental sync result
+
+The windowed run started at `2026-12-06 12:26:59.728 UTC` and fetched **134**
+messages, storing **0**. It captured the first Gmail history cursor. The
+backfill overwrote the original `initialSyncCompletedAt`. Task 3.4.1 fixed the
+backfill and restored the original timestamp in the local database.
+
+The live Gmail incremental run `02b7aa7b-7bf8-4f88-b9f5-f2404423e01e` succeeded
+with trigger `manual`. It fetched **1** message and stored **1**. It started at
+`2026-12-06 12:39:20.322 UTC` and finished at `2026-12-06 12:39:21.962 UTC`,
+a duration of **1.640 seconds** computed from the recorded timestamps.
+
+The checkpoint kept `initialSyncCompletedAt` at `2026-12-06 11:58:21.954 UTC`
+and recorded `lastHistoryId`. Its `lastSuccessfulSyncAt` was
+`2026-12-06 12:39:20.322 UTC`, the run's start time.
 
 ### Failed attempts before the diagnostic build
 
@@ -102,4 +122,5 @@ The ownership test confirms that a mismatched row rejects the entire batch.
 - The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
 - One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
 - Task 3.3 drops attachment metadata before persistence. Storing it is deferred.
-- Incremental sync and `lastHistoryId` are pending Task 3.4.
+- Gmail sync stores added messages. Deletions and label changes are out of scope.
+- Stage 3 covers manual sync. Scheduled sync is deferred to Stage 9.
