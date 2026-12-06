@@ -7,7 +7,8 @@
     "start": "node dist/server.js",
     "reprocess:messages": "node --env-file-if-exists=../../.env dist/scripts/reprocess-messages.js",
     "test": "vitest run",
-    "ai:compare": "node --env-file-if-exists=../../.env dist/scripts/compare-classifiers.js"
+    "ai:compare": "node --env-file-if-exists=../../.env dist/scripts/compare-classifiers.js",
+    "ai:score": "node --env-file-if-exists=../../.env dist/scripts/score-classifiers.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
