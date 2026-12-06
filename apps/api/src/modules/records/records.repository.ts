@@ -126,53 +126,110 @@ const opportunityFields = {
   ...publicFields, applicationDeadline: true, applicationDeadlineDate: true,
 } as const;
 
-export async function readUpcomingEvents({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
-  const { prisma } = await import("@clarion/database");
-  return prisma.eventRecord.findMany({
-    where: {
-      userId,
-      startsAt: { gte: now },
-      ...(includeDuplicates ? {} : { reviewStatus: { not: "possible_duplicate" }, possibleDuplicateOfId: null }),
-    },
-    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-    take: limit,
-    select: { ...eventFields, sourceMessageId: true },
-  });
-}
-
-type OpportunityListRow = {
+type PublicRecord = {
   id: string;
   name: string;
   organizer: string | null;
   timezoneName: string | null;
   registrationUrl: string | null;
   reviewStatus: "ok" | "possible_duplicate" | "dismissed";
-  sourceMessageId: string;
+};
+
+type EventView = PublicRecord & {
+  startsAt: Date;
+  endsAt: Date | null;
+  registrationDeadline: Date | null;
+  location: string | null;
+};
+
+type OpportunityView = PublicRecord & {
   applicationDeadline: Date | null;
   applicationDeadlineDate: Date | null;
 };
 
+type CorrectionValues = Record<string, string | null>;
+type WithCorrections<T> = T & { corrections: CorrectionValues | null };
+type ListedRecord<T> = WithCorrections<T & { sourceMessageId: string }>;
+
+export function mergeActiveCorrections<T extends EventView | OpportunityView>(
+  record: T, corrections: CorrectionValues | null,
+): T {
+  const fields: Record<string, string | Date | null> = {};
+  for (const [field, value] of Object.entries(corrections ?? {})) {
+    if (!Object.hasOwn(extractedFields, field) || !Object.hasOwn(record, field)) {
+      continue;
+    }
+    fields[field] = value === null || !["startsAt", "endsAt", "registrationDeadline", "applicationDeadline", "applicationDeadlineDate"].includes(field)
+      ? value
+      : new Date(value);
+  }
+  // A non-null correction selects the deadline kind, suppressing the other extracted deadline.
+  if (fields.applicationDeadline) {
+    fields.applicationDeadlineDate = null;
+  } else if (fields.applicationDeadlineDate) {
+    fields.applicationDeadline = null;
+  }
+  return { ...record, ...fields };
+}
+
+export async function readUpcomingEvents({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
+  const { prisma } = await import("@clarion/database");
+  const rows = await prisma.$queryRaw<ListedRecord<EventView>[]>`
+    SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
+      r.review_status AS "reviewStatus", r.source_message_id AS "sourceMessageId", r.starts_at AS "startsAt",
+      r.ends_at AS "endsAt", r.location, r.registration_deadline AS "registrationDeadline", c.values AS corrections
+    FROM event_records r
+    LEFT JOIN LATERAL (
+      SELECT jsonb_object_agg(field, corrected_value) AS values
+      FROM record_corrections
+      WHERE user_id = r.user_id AND event_record_id = r.id AND kind = 'event' AND is_active
+    ) c ON true
+    WHERE r.user_id = ${userId}::uuid
+      AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate' AND r.possible_duplicate_of_id IS NULL))
+      AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) >= ${now}
+    ORDER BY COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at), r.id
+    LIMIT ${limit}
+  `;
+  return rows.map(({ corrections, ...record }) => mergeActiveCorrections(record, corrections));
+}
+
 export async function readUpcomingOpportunities({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
   const { prisma } = await import("@clarion/database");
-  return prisma.$queryRaw<OpportunityListRow[]>`
+  const rows = await prisma.$queryRaw<ListedRecord<OpportunityView>[]>`
     WITH upcoming AS (
-      SELECT id, name, organizer, timezone_name AS "timezoneName", registration_url AS "registrationUrl",
-        review_status AS "reviewStatus", source_message_id AS "sourceMessageId",
-        application_deadline AS "applicationDeadline", application_deadline_date AS "applicationDeadlineDate",
-        COALESCE(application_deadline,
-          ((application_deadline_date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - INTERVAL '1 millisecond'
-        ) AS deadline
-      FROM opportunity_records
-      WHERE user_id = ${userId}::uuid
-        AND (${includeDuplicates} OR (review_status <> 'possible_duplicate' AND possible_duplicate_of_id IS NULL))
+      SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
+        r.review_status AS "reviewStatus", r.source_message_id AS "sourceMessageId",
+        r.application_deadline AS "applicationDeadline", r.application_deadline_date AS "applicationDeadlineDate",
+        c.values AS corrections,
+        CASE WHEN c.values->>'applicationDeadlineDate' IS NOT NULL THEN NULL
+          WHEN c.values ? 'applicationDeadline' THEN (c.values->>'applicationDeadline')::timestamptz
+          ELSE r.application_deadline END AS effective_timestamp,
+        CASE WHEN c.values->>'applicationDeadline' IS NOT NULL THEN NULL
+          WHEN c.values ? 'applicationDeadlineDate' THEN (c.values->>'applicationDeadlineDate')::date
+          ELSE r.application_deadline_date END AS effective_date
+      FROM opportunity_records r
+      LEFT JOIN LATERAL (
+        SELECT jsonb_object_agg(field, corrected_value) AS values
+        FROM record_corrections
+        WHERE user_id = r.user_id AND opportunity_record_id = r.id AND kind = 'opportunity' AND is_active
+      ) c ON true
+      WHERE r.user_id = ${userId}::uuid
+        AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate' AND r.possible_duplicate_of_id IS NULL))
+    ),
+    dated AS (
+      SELECT *, COALESCE(effective_timestamp,
+        ((effective_date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - INTERVAL '1 millisecond'
+      ) AS deadline
+      FROM upcoming
     )
     SELECT id, name, organizer, "timezoneName", "registrationUrl", "reviewStatus", "sourceMessageId",
-      "applicationDeadline", "applicationDeadlineDate"
-    FROM upcoming
+      "applicationDeadline", "applicationDeadlineDate", corrections
+    FROM dated
     WHERE deadline >= ${now}
     ORDER BY deadline, id
     LIMIT ${limit}
   `;
+  return rows.map(({ corrections, ...record }) => mergeActiveCorrections(record, corrections));
 }
 
 export async function updateRecordReview(userId: string, kind: RecordKind, id: string, action: ReviewAction) {
@@ -192,4 +249,111 @@ export async function ownsRecord(userId: string, kind: RecordKind, id: string) {
   return Boolean(await (kind === "event"
     ? prisma.eventRecord.findFirst(query)
     : prisma.opportunityRecord.findFirst(query)));
+}
+
+const correctionFields = { field: true, correctedValue: true, originalValue: true, isActive: true } as const;
+const extractedFields = {
+  name: true, organizer: true, startsAt: true, endsAt: true, location: true, registrationDeadline: true,
+  registrationUrl: true, applicationDeadline: true, applicationDeadlineDate: true,
+} as const;
+
+export type CorrectionField = keyof typeof extractedFields;
+type RecordScope = { userId: string; kind: RecordKind; id: string };
+type CorrectionChange = { field: CorrectionField } & (
+  { action: "save"; value: string | null; competingField?: CorrectionField } | { action: "revert" }
+);
+
+function correctionScope({ userId, kind, id }: RecordScope) {
+  return kind === "event"
+    ? { userId, kind, eventRecordId: id, opportunityRecordId: null }
+    : { userId, kind, eventRecordId: null, opportunityRecordId: id };
+}
+
+export async function readRecordCorrections(scope: RecordScope) {
+  const { prisma } = await import("@clarion/database");
+  const query = {
+    where: { id: scope.id, userId: scope.userId },
+    select: {
+      corrections: {
+        where: correctionScope(scope),
+        select: correctionFields,
+        orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+      },
+    },
+  };
+  const record = await (scope.kind === "event"
+    ? prisma.eventRecord.findFirst(query)
+    : prisma.opportunityRecord.findFirst(query));
+  return record?.corrections ?? null;
+}
+
+function correctedValues(rows: { field: string; correctedValue: string | null }[]) {
+  return Object.fromEntries(rows.map(({ field, correctedValue }) => [field, correctedValue]));
+}
+
+export async function changeRecordCorrection(scope: RecordScope, change: CorrectionChange) {
+  const { prisma } = await import("@clarion/database");
+  const { userId, kind, id } = scope;
+  const identity = correctionScope(scope);
+  return prisma.$transaction(async (transaction) => {
+    // Serialize writes for this record, including when no correction exists yet.
+    const locked = await (kind === "event"
+      ? transaction.$queryRaw<{ id: string }[]>`SELECT id FROM event_records WHERE id = ${id}::uuid AND user_id = ${userId}::uuid FOR UPDATE`
+      : transaction.$queryRaw<{ id: string }[]>`SELECT id FROM opportunity_records WHERE id = ${id}::uuid AND user_id = ${userId}::uuid FOR UPDATE`);
+    if (!locked.length) {
+      return { status: "not_found" } as const;
+    }
+
+    const sourceExtraction = { select: extractedFields } as const;
+    const where = { id, userId };
+    const { sourceExtraction: extracted, ...record } = kind === "event"
+      ? await transaction.eventRecord.findFirstOrThrow({ where, select: { ...eventFields, sourceExtraction } })
+      : await transaction.opportunityRecord.findFirstOrThrow({ where, select: { ...opportunityFields, sourceExtraction } });
+
+    const fieldScope = { ...identity, field: change.field };
+    const active = await transaction.recordCorrection.updateMany({
+      where: { ...fieldScope, isActive: true },
+      data: { isActive: false },
+    });
+    if (change.action === "revert") {
+      if (!active.count) {
+        return { status: "no_correction" } as const;
+      }
+    } else {
+      const previous = await transaction.recordCorrection.findFirst({
+        where: fieldScope,
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { originalValue: true },
+      });
+      const value = extracted[change.field];
+      const snapshot = value instanceof Date
+        ? change.field === "applicationDeadlineDate" ? value.toISOString().slice(0, 10) : value.toISOString()
+        : value;
+      if (change.competingField) {
+        await transaction.recordCorrection.updateMany({
+          where: { ...identity, field: change.competingField, isActive: true },
+          data: { isActive: false },
+        });
+      }
+      await transaction.recordCorrection.create({
+        data: { ...fieldScope, correctedValue: change.value, originalValue: previous ? previous.originalValue : snapshot },
+        select: { id: true },
+      });
+    }
+
+    const rows = await transaction.recordCorrection.findMany({
+      where: { ...identity, isActive: true },
+      select: { field: true, correctedValue: true },
+    });
+    return { status: "updated", record: mergeActiveCorrections(record, correctedValues(rows)) } as const;
+  });
+}
+
+export async function applyRecordCorrections<T extends EventView | OpportunityView>(scope: RecordScope, record: T) {
+  const { prisma } = await import("@clarion/database");
+  const rows = await prisma.recordCorrection.findMany({
+    where: { ...correctionScope(scope), isActive: true },
+    select: { field: true, correctedValue: true },
+  });
+  return mergeActiveCorrections(record, correctedValues(rows));
 }

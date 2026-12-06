@@ -5,6 +5,7 @@ datasource db {
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
+  previewFeatures     = ["partialIndexes"]
   moduleFormat        = "cjs"
   importFileExtension = "js"
 }
@@ -29,6 +30,7 @@ model User {
   messageExtractions     MessageExtraction[]
   eventRecords           EventRecord[]
   opportunityRecords     OpportunityRecord[]
+  recordCorrections      RecordCorrection[]
 
   @@map("users")
 }
@@ -258,6 +260,7 @@ model EventRecord {
   sourceMessage            Message              @relation(fields: [sourceMessageId], references: [id], onDelete: Cascade)
   possibleDuplicateOf      EventRecord?         @relation("EventRecordDuplicates", fields: [possibleDuplicateOfId], references: [id], onDelete: SetNull)
   possibleDuplicates       EventRecord[]        @relation("EventRecordDuplicates")
+  corrections              RecordCorrection[]
 
   @@index([userId])
   @@index([sourceMessageId])
@@ -285,11 +288,34 @@ model OpportunityRecord {
   sourceMessage            Message              @relation(fields: [sourceMessageId], references: [id], onDelete: Cascade)
   possibleDuplicateOf      OpportunityRecord?   @relation("OpportunityRecordDuplicates", fields: [possibleDuplicateOfId], references: [id], onDelete: SetNull)
   possibleDuplicates       OpportunityRecord[]  @relation("OpportunityRecordDuplicates")
+  corrections              RecordCorrection[]
 
   @@index([userId])
   @@index([sourceMessageId])
   @@index([userId, applicationDeadline])
   @@map("opportunity_records")
+}
+
+model RecordCorrection {
+  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId              String             @map("user_id") @db.Uuid
+  kind                RecordKind
+  eventRecordId       String?            @map("event_record_id") @db.Uuid
+  opportunityRecordId String?            @map("opportunity_record_id") @db.Uuid
+  field               String
+  correctedValue      String?            @map("corrected_value")
+  originalValue       String?            @map("original_value")
+  isActive            Boolean            @default(true) @map("is_active")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventRecord         EventRecord?       @relation(fields: [eventRecordId], references: [id], onDelete: Cascade)
+  opportunityRecord   OpportunityRecord? @relation(fields: [opportunityRecordId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@unique([eventRecordId, field], map: "record_corrections_active_event_field_key", where: { isActive: true })
+  @@unique([opportunityRecordId, field], map: "record_corrections_active_opportunity_field_key", where: { isActive: true })
+  @@map("record_corrections")
 }
 
 model MessageUrl {
