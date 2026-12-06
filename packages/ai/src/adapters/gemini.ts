@@ -1,3 +1,5 @@
+import { stderr } from "node:process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { CATEGORIES } from "../categories.js";
 import { buildPrompt, type Classifier, type OnParsedModelOutput } from "../classifier.js";
@@ -10,19 +12,98 @@ const envelope = z.object({
   })),
 });
 
+// Five seconds between starts keeps one classifier below the 15 RPM target.
+const minimumIntervalMs = 5000;
+const maxRetries = 3;
+const maxRetryDelayMs = 60_000;
+const defaultRetryDelayMs = 20_000;
+
+interface GeminiTiming {
+  now: () => number;
+  sleep: (milliseconds: number) => Promise<void>;
+}
+
+interface RetryWait {
+  milliseconds: number;
+  source: "retry_after" | "retry_info" | "fixed_backoff";
+}
+
+const retryDetails = z.object({
+  error: z.object({ details: z.array(z.unknown()) }),
+});
+const retryInfo = z.object({
+  "@type": z.literal("type.googleapis.com/google.rpc.RetryInfo"),
+  retryDelay: z.string().regex(/^\d+(?:\.\d+)?s$/),
+});
+
+async function readRetryWait(response: Response, now: () => number): Promise<RetryWait> {
+  const header = response.headers.get("retry-after")?.trim();
+  if (header) {
+    const milliseconds = /^\d+$/.test(header) ? Number(header) * 1000
+      : /^[a-z]/i.test(header) ? Date.parse(header) - now() : NaN;
+    if (!Number.isNaN(milliseconds)) {
+      return { milliseconds: Math.min(maxRetryDelayMs, Math.max(0, milliseconds)), source: "retry_after" };
+    }
+  }
+
+  const raw: unknown = await response.json().catch(() => undefined);
+  const details = retryDetails.safeParse(raw).data?.error.details ?? [];
+  for (const detail of details) {
+    const info = retryInfo.safeParse(detail);
+    if (info.success) {
+      return { milliseconds: Math.min(maxRetryDelayMs, Number.parseFloat(info.data.retryDelay) * 1000), source: "retry_info" };
+    }
+  }
+  return { milliseconds: defaultRetryDelayMs, source: "fixed_backoff" };
+}
+
 export function createGeminiClassifier(
   { apiKey, model }: { apiKey: string; model: string }, fetchImpl: typeof fetch = globalThis.fetch,
   onParsed?: OnParsedModelOutput,
+  timing: GeminiTiming = { now: () => performance.timeOrigin + performance.now(), sleep },
 ): Classifier {
   const modelId = model.replace(/^models\//, "");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(modelId)) {
     throw new ClassifierError("AI_NOT_CONFIGURED");
   }
   const url = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`);
+  let lastStart = -Infinity;
+  // Keep concurrent callers on this instance behind the same pacing and retry waits.
+  let pending = Promise.resolve();
+
+  async function generate(body: object) {
+    for (let attempt = 0; ; attempt += 1) {
+      const interval = lastStart + minimumIntervalMs - timing.now();
+      if (interval > 0) {
+        await timing.sleep(Math.ceil(interval));
+      }
+      let wait: RetryWait | undefined;
+      const observeRateLimit: typeof fetch = async (...args) => {
+        lastStart = timing.now();
+        const response = await fetchImpl(...args);
+        if (response.status === 429 && attempt < maxRetries) {
+          wait = await readRetryWait(response, timing.now);
+        }
+        return response;
+      };
+      try {
+        return await requestJson(url, body, observeRateLimit, { "x-goog-api-key": apiKey });
+      } catch (error) {
+        if (!wait || !(error instanceof ClassifierError) || error.code !== "AI_REQUEST_FAILED" || error.message !== "429") {
+          throw error;
+        }
+        stderr.write(`gemini retry delaySource=${wait.source}\n`);
+        if (wait.milliseconds > 0) {
+          await timing.sleep(Math.ceil(wait.milliseconds));
+        }
+      }
+    }
+  }
+
   return {
     name: "gemini",
     async classify(input) {
-      const data = await requestJson(url, {
+      const body = {
         contents: [{ role: "user", parts: [{ text: buildPrompt(input) }] }],
         generationConfig: {
           responseMimeType: "application/json",
@@ -35,7 +116,10 @@ export function createGeminiClassifier(
             required: ["category", "confidence"],
           },
         },
-      }, fetchImpl, { "x-goog-api-key": apiKey });
+      };
+      const request = pending.then(() => generate(body));
+      pending = request.then(() => undefined, () => undefined);
+      const data = await request;
       const parts = envelope.safeParse(data).data?.candidates[0]?.content.parts;
       return parseModelText(parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join(""), onParsed);
     },
