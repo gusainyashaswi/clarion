@@ -8,6 +8,7 @@ import { runReadinessChecks, type HealthCheck } from "./health/index.js";
 import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { messagesRouter } from "./modules/messages/messages.routes.js";
+import { recordsRouter } from "./modules/records/records.routes.js";
 import { syncRouter } from "./modules/sync/sync.routes.js";
 
 export function createApp({
@@ -20,10 +21,11 @@ export function createApp({
   app.use((request, response, next) => {
     const started = performance.now();
     const { method, path } = request;
+    const logPath = /^\/api\/v1\/records(?:\/|$)/i.test(path) ? "/api/v1/records" : path;
     response.once("finish", () => {
       logger.info({
         method,
-        path,
+        path: logPath,
         status: response.statusCode,
         responseTime: performance.now() - started,
       }, "Request completed");
@@ -56,6 +58,7 @@ export function createApp({
   app.use("/api/v1/accounts", accountsRouter);
   app.use("/api/v1/sync", syncRouter);
   app.use("/api/v1/messages", messagesRouter);
+  app.use("/api/v1/records", recordsRouter);
   registerDevPage(app, env);
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -100,12 +100,96 @@ export async function storeRecord({
   });
 }
 
-export async function sourceOf(recordId: string, userId: string) {
+export async function sourceOf(recordId: string, userId: string, kind?: RecordKind) {
   const { prisma } = await import("@clarion/database");
   const query = {
     where: { id: recordId, userId, sourceMessage: { userId } },
     select: { sourceMessage: { select: { subject: true, sender: true, sentAt: true } } },
   } as const;
-  const event = await prisma.eventRecord.findFirst(query);
-  return event?.sourceMessage ?? (await prisma.opportunityRecord.findFirst(query))?.sourceMessage ?? null;
+  const event = kind === "opportunity" ? null : await prisma.eventRecord.findFirst(query);
+  if (event || kind === "event") {
+    return event?.sourceMessage ?? null;
+  }
+  return (await prisma.opportunityRecord.findFirst(query))?.sourceMessage ?? null;
+}
+
+type UpcomingQuery = { userId: string; now: Date; includeDuplicates: boolean; limit: number };
+export type ReviewAction = "dismiss_duplicate" | "mark_reviewed";
+
+const publicFields = {
+  id: true, name: true, organizer: true, timezoneName: true, registrationUrl: true, reviewStatus: true,
+} as const;
+const eventFields = {
+  ...publicFields, startsAt: true, endsAt: true, location: true, registrationDeadline: true,
+} as const;
+const opportunityFields = {
+  ...publicFields, applicationDeadline: true, applicationDeadlineDate: true,
+} as const;
+
+export async function readUpcomingEvents({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
+  const { prisma } = await import("@clarion/database");
+  return prisma.eventRecord.findMany({
+    where: {
+      userId,
+      startsAt: { gte: now },
+      ...(includeDuplicates ? {} : { reviewStatus: { not: "possible_duplicate" }, possibleDuplicateOfId: null }),
+    },
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    take: limit,
+    select: { ...eventFields, sourceMessageId: true },
+  });
+}
+
+type OpportunityListRow = {
+  id: string;
+  name: string;
+  organizer: string | null;
+  timezoneName: string | null;
+  registrationUrl: string | null;
+  reviewStatus: "ok" | "possible_duplicate" | "dismissed";
+  sourceMessageId: string;
+  applicationDeadline: Date | null;
+  applicationDeadlineDate: Date | null;
+};
+
+export async function readUpcomingOpportunities({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
+  const { prisma } = await import("@clarion/database");
+  return prisma.$queryRaw<OpportunityListRow[]>`
+    WITH upcoming AS (
+      SELECT id, name, organizer, timezone_name AS "timezoneName", registration_url AS "registrationUrl",
+        review_status AS "reviewStatus", source_message_id AS "sourceMessageId",
+        application_deadline AS "applicationDeadline", application_deadline_date AS "applicationDeadlineDate",
+        COALESCE(application_deadline,
+          ((application_deadline_date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - INTERVAL '1 millisecond'
+        ) AS deadline
+      FROM opportunity_records
+      WHERE user_id = ${userId}::uuid
+        AND (${includeDuplicates} OR (review_status <> 'possible_duplicate' AND possible_duplicate_of_id IS NULL))
+    )
+    SELECT id, name, organizer, "timezoneName", "registrationUrl", "reviewStatus", "sourceMessageId",
+      "applicationDeadline", "applicationDeadlineDate"
+    FROM upcoming
+    WHERE deadline >= ${now}
+    ORDER BY deadline, id
+    LIMIT ${limit}
+  `;
+}
+
+export async function updateRecordReview(userId: string, kind: RecordKind, id: string, action: ReviewAction) {
+  const { prisma } = await import("@clarion/database");
+  const where = { id, userId, reviewStatus: "possible_duplicate" as const };
+  const data = action === "dismiss_duplicate"
+    ? { reviewStatus: "dismissed" as const, possibleDuplicateOfId: null }
+    : { reviewStatus: "ok" as const };
+  return kind === "event"
+    ? (await prisma.eventRecord.updateManyAndReturn({ where, data, select: eventFields }))[0]
+    : (await prisma.opportunityRecord.updateManyAndReturn({ where, data, select: opportunityFields }))[0];
+}
+
+export async function ownsRecord(userId: string, kind: RecordKind, id: string) {
+  const { prisma } = await import("@clarion/database");
+  const query = { where: { id, userId }, select: { id: true } };
+  return Boolean(await (kind === "event"
+    ? prisma.eventRecord.findFirst(query)
+    : prisma.opportunityRecord.findFirst(query)));
 }
