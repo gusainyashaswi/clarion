@@ -1,0 +1,13 @@
+{
+  "sender": "reply-chain@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Reply chain",
+  "content": "The newest reply confirms the plan.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-reply-chain",
+  "externalId": "fixture-reply-chain",
+  "attachments": [],
+  "urls": []
+}

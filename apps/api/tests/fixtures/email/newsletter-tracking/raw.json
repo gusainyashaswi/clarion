@@ -1,0 +1,26 @@
+{
+  "id": "fixture-newsletter-tracking",
+  "threadId": "fixture-thread-newsletter-tracking",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "newsletter-tracking@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Newsletter tracking"
+      }
+    ],
+    "mimeType": "text/html",
+    "body": {
+      "size": 353,
+      "data": "PHN0eWxlPi5maXh0dXJlIHsgY29sb3I6IG5hdnk7IH08L3N0eWxlPjxwPk5ld3NsZXR0ZXI8L3A-PHA-UmVnaXN0ZXI6IDxhIGhyZWY9Imh0dHBzOi8vZXhhbXBsZS5jb20vcmVnaXN0ZXI_cmVmPWFwcGx5JmFtcDt1dG1fc291cmNlPXRlc3QiPmh0dHBzOi8vZXhhbXBsZS5jb20vcmVnaXN0ZXI_cmVmPWFwcGx5JmFtcDt1dG1fc291cmNlPXRlc3Q8L2E-PC9wPjxwPkFyY2hpdmU6IDxhIGhyZWY9Imh0dHBzOi8vZXhhbXBsZS5uZXQvYXJjaGl2ZT9tY19laWQ9dGVzdCI-aHR0cHM6Ly9leGFtcGxlLm5ldC9hcmNoaXZlP21jX2VpZD10ZXN0PC9hPjwvcD48c2NyaXB0Pi8qIFN5bnRoZXRpYyBzY3JpcHQgKi88L3NjcmlwdD4"
+    }
+  }
+}

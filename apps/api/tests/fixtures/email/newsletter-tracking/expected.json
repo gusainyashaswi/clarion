@@ -1,0 +1,24 @@
+{
+  "sender": "newsletter-tracking@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Newsletter tracking",
+  "content": "Newsletter\n\nRegister: https://example.com/register?ref=apply&utm_source=test\n\nArchive: https://example.net/archive?mc_eid=test",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-newsletter-tracking",
+  "externalId": "fixture-newsletter-tracking",
+  "attachments": [],
+  "urls": [
+    {
+      "url": "https://example.com/register?ref=apply",
+      "host": "example.com",
+      "position": 22
+    },
+    {
+      "url": "https://example.net/archive",
+      "host": "example.net",
+      "position": 87
+    }
+  ]
+}

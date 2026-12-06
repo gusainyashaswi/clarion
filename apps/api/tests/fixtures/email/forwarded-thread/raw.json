@@ -1,0 +1,26 @@
+{
+  "id": "fixture-forwarded-thread",
+  "threadId": "fixture-thread-forwarded-thread",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "forwarded-thread@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Forwarded thread"
+      }
+    ],
+    "mimeType": "text/plain",
+    "body": {
+      "size": 235,
+      "data": "Rm9yd2FyZGluZyB0aGUgbm90ZSBiZWxvdy4NCg0KLS0tLS0tLS0tLSBGb3J3YXJkZWQgbWVzc2FnZSAtLS0tLS0tLS0tDQpGcm9tOiB1cGRhdGVzQGV4YW1wbGUub3JnDQpUbzogcmVhZGVyQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBGaXh0dXJlIHVwZGF0ZQ0KDQpUaGUgcmVnaXN0cmF0aW9uIHBhZ2UgaXMgaHR0cHM6Ly9leGFtcGxlLm9yZy9hcHBseS4NCj4gRWFybGllciByZXBseQ0KPj4gRWFybGllciBzdGlsbA"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "sender": "bounce@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Bounce",
+  "content": "The fixture message could not be delivered.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-bounce",
+  "externalId": "fixture-bounce",
+  "attachments": [],
+  "urls": []
+}

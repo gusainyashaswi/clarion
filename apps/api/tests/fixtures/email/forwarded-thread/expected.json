@@ -1,0 +1,19 @@
+{
+  "sender": "forwarded-thread@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Forwarded thread",
+  "content": "Forwarding the note below.\n\n---------- Forwarded message ----------\nFrom: updates@example.org\nTo: reader@example.com\nSubject: Fixture update\n\nThe registration page is https://example.org/apply.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-forwarded-thread",
+  "externalId": "fixture-forwarded-thread",
+  "attachments": [],
+  "urls": [
+    {
+      "url": "https://example.org/apply",
+      "host": "example.org",
+      "position": 167
+    }
+  ]
+}
