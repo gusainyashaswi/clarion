@@ -148,6 +148,23 @@ separately.
 | Attachment rows | 0 |
 | URL ownership mismatches | 0 |
 
+## Stage 5 · AI intelligence
+
+### Classifier comparison
+
+Comparison date **2026-12-06**.
+
+- Local `qwen3:8b` with thinking off scored **7 of 8**. It returned
+  `general` for every fixture, missed the newsletter, and returned
+  confidence `0.00` for most fixtures.
+- Gemini `gemini-3.5-flash-lite` scored **7 of 8**. It identified the
+  newsletter correctly, returned confidence values from `0.50` to `1.00`,
+  and missed `forwarded-thread` by labeling it `action_required`.
+- During the comparison, `gemini-2.5-flash` was unavailable to new keys
+  and returned HTTP 404. The working model was `gemini-3.5-flash-lite`.
+- The answer key has eight fixtures, including one promotional case.
+- The privacy decision for real mail is still open.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
