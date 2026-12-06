@@ -27,6 +27,8 @@ model User {
   messageUrls       MessageUrl[]
   messageClassifications MessageClassification[]
   messageExtractions     MessageExtraction[]
+  eventRecords           EventRecord[]
+  opportunityRecords     OpportunityRecord[]
 
   @@map("users")
 }
@@ -137,6 +139,8 @@ model Message {
   urls               MessageUrl[]
   classifications    MessageClassification[]
   extractions        MessageExtraction[]
+  eventRecords       EventRecord[]
+  opportunityRecords OpportunityRecord[]
 
   @@unique([sourceId, externalId])
   @@index([userId])
@@ -212,10 +216,80 @@ model MessageExtraction {
   message              Message                 @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user                 User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  eventRecord          EventRecord?
+  opportunityRecord    OpportunityRecord?
+
   @@unique([messageId, kind, extractorVersion])
   @@index([messageId])
   @@index([userId])
   @@map("message_extractions")
+}
+
+enum RecordKind {
+  event
+  opportunity
+}
+
+enum RecordReviewStatus {
+  ok
+  possible_duplicate
+  dismissed
+}
+
+model EventRecord {
+  id                       String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                   String               @map("user_id") @db.Uuid
+  sourceExtractionId       String               @unique @map("source_extraction_id") @db.Uuid
+  sourceMessageId          String               @map("source_message_id") @db.Uuid
+  name                     String
+  organizer                String?
+  startsAt                 DateTime             @map("starts_at") @db.Timestamptz(3)
+  endsAt                   DateTime?            @map("ends_at") @db.Timestamptz(3)
+  timezoneName             String?              @map("timezone_name")
+  location                 String?
+  registrationDeadline     DateTime?            @map("registration_deadline") @db.Timestamptz(3)
+  registrationUrl          String?              @map("registration_url")
+  reviewStatus             RecordReviewStatus   @default(ok) @map("review_status")
+  possibleDuplicateOfId    String?              @map("possible_duplicate_of_id") @db.Uuid
+  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceExtraction         MessageExtraction    @relation(fields: [sourceExtractionId], references: [id], onDelete: Cascade)
+  sourceMessage            Message              @relation(fields: [sourceMessageId], references: [id], onDelete: Cascade)
+  possibleDuplicateOf      EventRecord?         @relation("EventRecordDuplicates", fields: [possibleDuplicateOfId], references: [id], onDelete: SetNull)
+  possibleDuplicates       EventRecord[]        @relation("EventRecordDuplicates")
+
+  @@index([userId])
+  @@index([sourceMessageId])
+  @@index([userId, startsAt])
+  @@map("event_records")
+}
+
+model OpportunityRecord {
+  id                       String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                   String               @map("user_id") @db.Uuid
+  sourceExtractionId       String               @unique @map("source_extraction_id") @db.Uuid
+  sourceMessageId          String               @map("source_message_id") @db.Uuid
+  name                     String
+  organizer                String?
+  applicationDeadline      DateTime?            @map("application_deadline") @db.Timestamptz(3)
+  applicationDeadlineDate  DateTime?            @map("application_deadline_date") @db.Date
+  timezoneName             String?              @map("timezone_name")
+  registrationUrl          String?              @map("registration_url")
+  reviewStatus             RecordReviewStatus   @default(ok) @map("review_status")
+  possibleDuplicateOfId    String?              @map("possible_duplicate_of_id") @db.Uuid
+  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceExtraction         MessageExtraction    @relation(fields: [sourceExtractionId], references: [id], onDelete: Cascade)
+  sourceMessage            Message              @relation(fields: [sourceMessageId], references: [id], onDelete: Cascade)
+  possibleDuplicateOf      OpportunityRecord?   @relation("OpportunityRecordDuplicates", fields: [possibleDuplicateOfId], references: [id], onDelete: SetNull)
+  possibleDuplicates       OpportunityRecord[]  @relation("OpportunityRecordDuplicates")
+
+  @@index([userId])
+  @@index([sourceMessageId])
+  @@index([userId, applicationDeadline])
+  @@map("opportunity_records")
 }
 
 model MessageUrl {
