@@ -25,6 +25,7 @@ model User {
   connectedAccounts ConnectedAccount[]
   syncRuns          SyncRun[]
   messageUrls       MessageUrl[]
+  messageClassifications MessageClassification[]
 
   @@map("users")
 }
@@ -133,6 +134,7 @@ model Message {
   sourceSpace        SourceSpace?            @relation(fields: [sourceSpaceId], references: [id], onDelete: SetNull)
   attachments        MessageAttachment[]
   urls               MessageUrl[]
+  classifications    MessageClassification[]
 
   @@unique([sourceId, externalId])
   @@index([userId])
@@ -140,6 +142,34 @@ model Message {
   @@index([sourceId])
   @@index([sourceSpaceId])
   @@map("messages")
+}
+
+enum MessageClassificationStatus {
+  classified
+  failed
+}
+
+/// Derived data that can be regenerated from stored content and is never authoritative.
+model MessageClassification {
+  id                 String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  messageId          String                      @map("message_id") @db.Uuid
+  userId             String                      @map("user_id") @db.Uuid
+  status             MessageClassificationStatus
+  category           String?
+  confidence         Decimal?                    @db.Decimal(4, 3)
+  classifierProvider String?                     @map("classifier_provider")
+  classifierModel    String?                     @map("classifier_model")
+  classifierVersion  Int                         @default(1) @map("classifier_version")
+  errorCode          String?                     @map("error_code")
+  classifiedAt       DateTime                    @map("classified_at") @db.Timestamptz(3)
+  createdAt          DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  message            Message                     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user               User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, classifierVersion])
+  @@index([messageId])
+  @@index([userId])
+  @@map("message_classifications")
 }
 
 model MessageUrl {

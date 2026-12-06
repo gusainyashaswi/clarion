@@ -9,7 +9,8 @@
     "test": "vitest run",
     "ai:compare": "node --env-file-if-exists=../../.env dist/scripts/compare-classifiers.js",
     "ai:score": "node --env-file-if-exists=../../.env dist/scripts/score-classifiers.js",
-    "ai:diagnose": "node --env-file-if-exists=../../.env dist/scripts/diagnose-confidence.js"
+    "ai:diagnose": "node --env-file-if-exists=../../.env dist/scripts/diagnose-confidence.js",
+    "classify:messages": "node --env-file-if-exists=../../.env dist/scripts/classify-messages.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

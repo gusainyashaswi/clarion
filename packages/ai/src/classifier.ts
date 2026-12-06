@@ -2,6 +2,9 @@ import { z } from "zod";
 import { CATEGORIES, categorySchema, type Category } from "./categories.js";
 import { ClassifierError } from "./errors.js";
 
+// Bump when the classification prompt or categories change.
+export const CLASSIFIER_VERSION = 1;
+
 export interface ClassificationInput {
   subject: string | null;
   sender: string;
@@ -15,6 +18,7 @@ export interface ClassificationResult {
 
 export interface Classifier {
   name: "local" | "gemini";
+  readonly model?: string;
   classify(input: ClassificationInput): Promise<ClassificationResult>;
 }
 

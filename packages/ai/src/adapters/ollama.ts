@@ -17,6 +17,7 @@ export function createOllamaClassifier(
 
   return {
     name: "local",
+    model,
     async classify(input) {
       const data = await requestJson(url, {
         model, prompt: buildPrompt(input), format: "json", stream: false, think,

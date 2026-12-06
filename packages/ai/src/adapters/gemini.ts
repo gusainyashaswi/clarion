@@ -102,6 +102,7 @@ export function createGeminiClassifier(
 
   return {
     name: "gemini",
+    model,
     async classify(input) {
       const body = {
         contents: [{ role: "user", parts: [{ text: buildPrompt(input) }] }],
