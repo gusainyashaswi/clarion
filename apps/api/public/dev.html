@@ -122,6 +122,16 @@
       <p id="messages-summary" role="status"></p>
     </section>
 
+    <section id="records">
+      <h2>Records</h2>
+      <label><input id="show-duplicates" type="checkbox"> Show flagged duplicates</label>
+      <p id="records-status" role="status"></p>
+      <h3>Upcoming events</h3>
+      <ul id="events"></ul>
+      <h3>Upcoming opportunity deadlines</h3>
+      <ul id="opportunities"></ul>
+    </section>
+
     <section>
       <h2>Last result</h2>
       <p id="result" role="status">No actions yet.</p>
@@ -134,6 +144,18 @@
     const accounts = document.querySelector("#accounts");
     const accountsStatus = document.querySelector("#accounts-status");
     const messagesSummary = document.querySelector("#messages-summary");
+    const showDuplicates = document.querySelector("#show-duplicates");
+    const recordsStatus = document.querySelector("#records-status");
+    const recordLists = [
+      { endpoint: "events", kind: "event", list: document.querySelector("#events") },
+      { endpoint: "opportunities", kind: "opportunity", list: document.querySelector("#opportunities") },
+    ];
+    const displayZone = "Asia/Kolkata";
+    const dateTimeFormat = new Intl.DateTimeFormat("en-IN", {
+      timeZone: displayZone, dateStyle: "medium", timeStyle: "short",
+    });
+    const dateFormat = new Intl.DateTimeFormat("en-IN", { timeZone: displayZone, dateStyle: "medium" });
+    let recordsRequest = 0;
     let accountsRequest = 0;
     let messagesRequest = 0;
 
@@ -225,6 +247,69 @@
       }
     }
 
+    function renderRecords(records, kind, list) {
+      for (const record of records) {
+        const item = document.createElement("li");
+        const when = record.deadlineKind === "date"
+          ? dateFormat.format(new Date(record.applicationDeadlineDate))
+          : dateTimeFormat.format(new Date(record.startsAt ?? record.applicationDeadline));
+        item.textContent = `${record.name} · ${when}`;
+        if (record.reviewStatus === "possible_duplicate") {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.textContent = "Mark reviewed";
+          button.addEventListener("click", async () => {
+            await runAction(button, `/api/v1/records/${kind}/${encodeURIComponent(record.id)}/review`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "mark_reviewed" }),
+            }, "Marked reviewed", false);
+            await refreshRecords();
+          });
+          item.append(" ", button);
+        }
+        list.append(item);
+      }
+    }
+
+    async function refreshRecords() {
+      const request = ++recordsRequest;
+      const query = `limit=10&includeDuplicates=${showDuplicates.checked}`;
+      recordsStatus.textContent = "Loading records…";
+      for (const { list } of recordLists) {
+        list.replaceChildren();
+      }
+      try {
+        const results = await Promise.all(recordLists.map(({ endpoint }) =>
+          api(`/api/v1/records/${endpoint}?${query}`)
+        ));
+        if (request !== recordsRequest) {
+          return;
+        }
+        if (results.some(({ response }) => response.status === 401)) {
+          recordsStatus.textContent = "Log in to see records.";
+          return;
+        }
+        if (!results.every(({ response, body }, index) =>
+          response.ok && Array.isArray(body?.[recordLists[index].endpoint])
+        )) {
+          recordsStatus.textContent = "Could not load records.";
+          return;
+        }
+        recordsStatus.textContent = "";
+        recordLists.forEach(({ endpoint, kind, list }, index) => {
+          renderRecords(results[index].body[endpoint], kind, list);
+        });
+      } catch {
+        if (request === recordsRequest) {
+          recordsStatus.textContent = "Could not load records.";
+        }
+      }
+    }
+
+    showDuplicates.addEventListener("change", () => void refreshRecords());
+
     async function runAction(button, path, options, success, checkSession) {
       button.disabled = true;
       try {
@@ -240,7 +325,7 @@
         result.textContent = "Could not complete the request.";
       } finally {
         if (checkSession) {
-          await Promise.all([refreshSession(), refreshAccounts(), refreshMessages()]);
+          await Promise.all([refreshSession(), refreshAccounts(), refreshMessages(), refreshRecords()]);
         }
         button.disabled = false;
       }
@@ -269,6 +354,7 @@
       void refreshSession();
       void refreshAccounts();
       void refreshMessages();
+      void refreshRecords();
     });
   </script>
 </body>

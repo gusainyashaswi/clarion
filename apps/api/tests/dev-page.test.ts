@@ -66,3 +66,12 @@ test("inserts response text with textContent instead of innerHTML", () => {
   expect(html).toContain("textContent");
   expect(html).not.toContain("innerHTML");
 });
+
+test("shows one records panel with an unchecked duplicate filter", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).toMatch(/<section id="records">\s*<h2>Records<\/h2>/);
+  expect(body).toContain('<input id="show-duplicates" type="checkbox"> Show flagged duplicates');
+  expect(body).toContain('timeZone: displayZone');
+  expect(body).toContain('const displayZone = "Asia/Kolkata"');
+  expect(body).not.toContain("innerHTML");
+});
