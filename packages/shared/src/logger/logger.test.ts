@@ -3,6 +3,8 @@ import { oauthTestEnv } from "../../../../tests/oauth-env.mjs";
 import { createLogger } from "../index.js";
 
 beforeEach(() => {
+  vi.stubEnv("AI_PROVIDER", "local");
+  vi.stubEnv("OLLAMA_MODEL", "fixture-local-model");
   vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion");
   for (const [name, value] of Object.entries(oauthTestEnv)) {
     vi.stubEnv(name, value);

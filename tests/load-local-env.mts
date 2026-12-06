@@ -8,5 +8,11 @@ if (existsSync(envFile)) {
   loadEnvFile(envFile);
 }
 
-// Integration tests use the local database and synthetic OAuth credentials.
-Object.assign(process.env, oauthTestEnv);
+// Integration tests use the local database and synthetic provider configuration.
+Object.assign(process.env, oauthTestEnv, {
+  AI_PROVIDER: "local",
+  OLLAMA_BASE_URL: "http://localhost:11434",
+  OLLAMA_MODEL: "fixture-local-model",
+  GEMINI_API_KEY: "",
+  GEMINI_MODEL: "",
+});
