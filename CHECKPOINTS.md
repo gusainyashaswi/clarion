@@ -165,6 +165,25 @@ Comparison date **2026-12-06**.
 - The answer key has eight fixtures, including one promotional case.
 - The privacy decision for real mail is still open.
 
+## Stage 6 · Information extraction and records
+
+Task 6.2.1 scanned 36 messages with event extractor version 3. It extracted
+28, skipped 8, and had zero failures. Version 1 and 2 event rows remain as
+history and are excluded from record builds.
+
+The first event record build created 28 records, skipped 0, and flagged 8.
+The second build created, skipped, and flagged 0. There are 20 records with
+review status `ok` and 8 with `possible_duplicate`, with zero source-message
+ownership mismatches.
+
+From extractor version 2 onward, event start times are converted from local
+time and stored in UTC. The five-row check sampled the stored timestamps.
+
+The opportunity pair flagged as a possible duplicate was reviewed and
+confirmed to be an update of the same opportunity. Both records retain
+`possible_duplicate` review status. A separate “update of” relationship is
+deferred.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
