@@ -1,0 +1,27 @@
+{
+  "id": "fixture-attachment-only",
+  "threadId": "fixture-thread-attachment-only",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "attachment-only@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Attachment only"
+      }
+    ],
+    "mimeType": "application/pdf",
+    "filename": "fixture.pdf",
+    "body": {
+      "size": 32,
+      "attachmentId": "fixture-pdf-id"
+    }
+  }
+}

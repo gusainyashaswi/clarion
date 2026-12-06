@@ -1,0 +1,25 @@
+{
+  "id": "fixture-empty-body",
+  "threadId": "fixture-thread-empty-body",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "empty-body@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Empty body"
+      }
+    ],
+    "mimeType": "text/plain",
+    "body": {
+      "size": 0
+    }
+  }
+}

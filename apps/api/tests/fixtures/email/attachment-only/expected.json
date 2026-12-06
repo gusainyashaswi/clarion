@@ -1,0 +1,20 @@
+{
+  "sender": "attachment-only@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Attachment only",
+  "content": "",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-attachment-only",
+  "externalId": "fixture-attachment-only",
+  "attachments": [
+    {
+      "filename": "fixture.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 32,
+      "attachmentId": "fixture-pdf-id"
+    }
+  ],
+  "urls": []
+}

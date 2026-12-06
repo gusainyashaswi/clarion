@@ -1,0 +1,41 @@
+{
+  "id": "fixture-bounce",
+  "threadId": "fixture-thread-bounce",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "bounce@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Bounce"
+      }
+    ],
+    "mimeType": "multipart/report",
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "body": {
+          "size": 43,
+          "data": "VGhlIGZpeHR1cmUgbWVzc2FnZSBjb3VsZCBub3QgYmUgZGVsaXZlcmVkLg"
+        }
+      },
+      {
+        "mimeType": "message/delivery-status",
+        "body": {
+          "size": 79,
+          "data": "RmluYWwtUmVjaXBpZW50OiByZmM4MjI7IHVucmVhY2hhYmxlQGV4YW1wbGUub3JnDQpBY3Rpb246IGZhaWxlZA0KU3RhdHVzOiA1LjEuMQ"
+        }
+      }
+    ]
+  }
+}

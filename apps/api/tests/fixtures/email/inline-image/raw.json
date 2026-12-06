@@ -1,0 +1,49 @@
+{
+  "id": "fixture-inline-image",
+  "threadId": "fixture-thread-inline-image",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "inline-image@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Inline image"
+      }
+    ],
+    "mimeType": "multipart/related",
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/html",
+        "body": {
+          "size": 82,
+          "data": "PHA-Rml4dHVyZSBpbGx1c3RyYXRpb248L3A-PGltZyBzcmM9ImNpZDpmaXh0dXJlLWltYWdlQGV4YW1wbGUub3JnIiBhbHQ9IkZpeHR1cmUiPg"
+        }
+      },
+      {
+        "mimeType": "image/png",
+        "filename": "fixture.png",
+        "headers": [
+          {
+            "name": "Content-ID",
+            "value": "<fixture-image@example.org>"
+          }
+        ],
+        "body": {
+          "size": 28,
+          "data": "iVBORw0KGgpmaXh0dXJlLWlubGluZS1pbWFnZQ",
+          "attachmentId": "fixture-inline-image-id"
+        }
+      }
+    ]
+  }
+}

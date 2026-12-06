@@ -1,0 +1,13 @@
+{
+  "sender": "empty-body@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Empty body",
+  "content": "",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-empty-body",
+  "externalId": "fixture-empty-body",
+  "attachments": [],
+  "urls": []
+}

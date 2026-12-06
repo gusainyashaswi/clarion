@@ -1,0 +1,13 @@
+{
+  "sender": "non-utf8-charset@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Non utf8 charset",
+  "content": "Caf�",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-non-utf8-charset",
+  "externalId": "fixture-non-utf8-charset",
+  "attachments": [],
+  "urls": []
+}

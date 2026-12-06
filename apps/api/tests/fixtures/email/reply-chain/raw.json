@@ -1,0 +1,26 @@
+{
+  "id": "fixture-reply-chain",
+  "threadId": "fixture-thread-reply-chain",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "reply-chain@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Reply chain"
+      }
+    ],
+    "mimeType": "text/plain",
+    "body": {
+      "size": 138,
+      "data": "VGhlIG5ld2VzdCByZXBseSBjb25maXJtcyB0aGUgcGxhbi4NCg0KT24gVGh1LCBKYW4gMSwgMjAyNiwgdGhyZWFkQGV4YW1wbGUub3JnIHdyb3RlOg0KPiBFYXJsaWVyIHJlcGx5DQo-PiBBbiBvbGRlciByZXBseQ0KPj4-IEZpcnN0IHJlcGx5"
+    }
+  }
+}

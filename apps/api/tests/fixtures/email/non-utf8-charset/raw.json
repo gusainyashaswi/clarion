@@ -1,0 +1,30 @@
+{
+  "id": "fixture-non-utf8-charset",
+  "threadId": "fixture-thread-non-utf8-charset",
+  "internalDate": "1767225600000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "non-utf8-charset@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Non utf8 charset"
+      },
+      {
+        "name": "Content-Type",
+        "value": "text/plain; charset=ISO-8859-1"
+      }
+    ],
+    "mimeType": "text/plain; charset=ISO-8859-1",
+    "body": {
+      "size": 4,
+      "data": "Q2Fm6Q"
+    }
+  }
+}
