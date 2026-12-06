@@ -4,6 +4,7 @@ import { findAccountForUser } from "../accounts/accounts.repository.js";
 import { getFreshAccessToken } from "../accounts/accounts.service.js";
 import { getMessage, getProfileHistoryId, listHistoryMessageIds, listMessageIds, type GmailMessage } from "../gmail/gmail-client.js";
 import { NORMALIZER_VERSION, normalizeGmailMessage } from "../gmail/gmail-normalize.js";
+import { extractUrls, type ExtractedUrl } from "../messages/url-extract.js";
 import {
   completeSync, createSyncRun, existingExternalIds, findActiveGmailAccountForUser,
   finishSyncRun, markSyncAccountError, readCheckpoint, type SyncMessageRow,
@@ -42,6 +43,7 @@ export async function runSync(
   try {
     const { accessToken } = await getFreshAccessToken(userId, accountId, now);
     const rows: SyncMessageRow[] = [];
+    const urlsByExternalId = new Map<string, ExtractedUrl[]>();
     const seenIds = new Set<string>();
 
     async function stageMessages(ids: string[]) {
@@ -60,6 +62,7 @@ export async function runSync(
           throw error;
         }
         const message = normalizeGmailMessage(raw, { connectedAccountId: accountId });
+        urlsByExternalId.set(message.externalId, extractUrls(message.content));
         rows.push({
           userId, sourceId, sourceSpaceId: null,
           externalId: message.externalId, conversationId: message.conversationId, sender: message.sender,
@@ -109,7 +112,7 @@ export async function runSync(
     }
 
     const completed = await completeSync({
-      userId, accountId, sourceId, runId: run.id, messagesFetched, rows, previousCheckpoint,
+      userId, accountId, sourceId, runId: run.id, messagesFetched, rows, urlsByExternalId, previousCheckpoint,
       checkpoint: {
         connectedAccountId: accountId, lastHistoryId: lastHistoryId ?? null,
         lastSuccessfulSyncAt: now,

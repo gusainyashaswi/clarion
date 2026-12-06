@@ -1,5 +1,7 @@
 import type { NormalizedMessage } from "@clarion/shared";
 import { AppError } from "../../errors/app-error.js";
+import { insertMessageUrls } from "../messages/messages.repository.js";
+import type { ExtractedUrl } from "../messages/url-extract.js";
 
 type Client = typeof import("@clarion/database").prisma;
 type SyncStore = Pick<Client, "message" | "syncRun" | "syncCheckpoint" | "$queryRaw">;
@@ -62,12 +64,17 @@ export async function existingExternalIds(sourceId: string, externalIds: string[
 }
 
 export async function insertMessagesIfAbsent(rows: SyncMessageRow[], store?: SyncStore): Promise<number> {
-  if (!rows.length) {
-    return 0;
-  }
   if (!store) {
     const { prisma } = await import("@clarion/database");
     return prisma.$transaction((transaction) => insertMessagesIfAbsent(rows, transaction));
+  }
+
+  return (await insertNewMessages(rows, store)).length;
+}
+
+async function insertNewMessages(rows: SyncMessageRow[], store: SyncStore) {
+  if (!rows.length) {
+    return [];
   }
 
   const sourceIds = [...new Set(rows.map(({ sourceId }) => sourceId))];
@@ -83,8 +90,11 @@ export async function insertMessagesIfAbsent(rows: SyncMessageRow[], store?: Syn
     throw new Error("Message user does not match the source owner");
   }
 
-  const { count } = await store.message.createMany({ data: rows, skipDuplicates: true });
-  return count;
+  return store.message.createManyAndReturn({
+    data: rows,
+    skipDuplicates: true,
+    select: { id: true, externalId: true, userId: true },
+  });
 }
 
 interface SyncCheckpoint {
@@ -113,12 +123,15 @@ export async function readCheckpoint(connectedAccountId: string, store?: SyncSto
 export async function completeSync(input: {
   userId: string; accountId: string; sourceId: string; runId: string;
   previousCheckpoint: Awaited<ReturnType<typeof readCheckpoint>>;
-  checkpoint: SyncCheckpoint; messagesFetched: number; rows: SyncMessageRow[];
+  checkpoint: SyncCheckpoint; messagesFetched: number;
+  rows: SyncMessageRow[]; urlsByExternalId: ReadonlyMap<string, ExtractedUrl[]>;
 }) {
   const { prisma } = await import("@clarion/database");
-  const { userId, accountId, sourceId, runId, previousCheckpoint, checkpoint, messagesFetched, rows } = input;
+  const { userId, accountId, sourceId, runId, previousCheckpoint, checkpoint, messagesFetched, rows, urlsByExternalId } = input;
   return prisma.$transaction(async (transaction) => {
-    const messagesStored = await insertMessagesIfAbsent(rows, transaction);
+    const inserted = await insertNewMessages(rows, transaction);
+    await insertMessageUrls(inserted.flatMap(({ id, externalId, userId }) =>
+      (urlsByExternalId.get(externalId) ?? []).map((url) => ({ ...url, messageId: id, userId }))), transaction);
     // Serialize checkpoint publication and recheck the account after provider I/O.
     const accounts = await transaction.$queryRaw<{ id: string }[]>`
       SELECT id FROM connected_accounts
@@ -139,7 +152,7 @@ export async function completeSync(input: {
     await upsertSyncCheckpoint(checkpoint, transaction);
     return finishSyncRun({
       runId, status: "succeeded", finishedAt: new Date(), messagesFetched,
-      messagesStored, errorCode: null,
+      messagesStored: inserted.length, errorCode: null,
     }, transaction);
   });
 }

@@ -9,6 +9,7 @@ import { upsertGoogleAccount } from "../src/modules/accounts/accounts.repository
 import { encryptToken } from "../src/modules/accounts/token-crypto.js";
 import { generateSessionToken, hashSessionToken } from "../src/modules/auth/session-token.js";
 import { NORMALIZER_VERSION } from "../src/modules/gmail/gmail-normalize.js";
+import { insertMessageUrls } from "../src/modules/messages/messages.repository.js";
 import { insertMessagesIfAbsent, type SyncMessageRow } from "../src/modules/sync/sync.repository.js";
 
 const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
@@ -67,13 +68,13 @@ async function fixture() {
   return { userId, accountId, sourceId: account.sourceId, cookie: `clarion_session=${token}` };
 }
 
-function rawMessage(id: string) {
+function rawMessage(id: string, bodyText = content) {
   return {
     id, threadId: `thread-${id}`, internalDate: String(sentAt.getTime()), labelIds: ["INBOX"], snippet: "fixture snippet",
     payload: {
       mimeType: "text/plain",
       headers: [{ name: "From", value: sender }, { name: "To", value: "recipient@example.test" }],
-      body: { data: Buffer.from(content).toString("base64url") },
+      body: { data: Buffer.from(bodyText).toString("base64url") },
     },
   };
 }
@@ -89,8 +90,8 @@ const profileId = "private-profile-cursor";
 const finalHistoryId = "private-final-cursor";
 
 function mockMailbox({
-  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false, historyPages = [[]], historyExpired = false,
-}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean; historyPages?: string[][]; historyExpired?: boolean } = {}) {
+  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false, historyPages = [[]], historyExpired = false, bodyText = content,
+}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean; historyPages?: string[][]; historyExpired?: boolean; bodyText?: string } = {}) {
   const fetchedIds: string[] = [];
   const pages: URL[] = [];
   const historyQueries: URLSearchParams[] = [];
@@ -144,7 +145,7 @@ function mockMailbox({
     fetchedIds.push(id);
     expect(url.searchParams.get("format")).toBe("full");
     if (id !== failureId) {
-      return Response.json(rawMessage(id));
+      return Response.json(rawMessage(id, bodyText));
     }
     const privateMessage = `${content} ${sender} ${accessToken}`;
     return failureReason
@@ -492,4 +493,51 @@ test("an incremental 401 marks the account errored and retains its checkpoint", 
     .toMatchObject({ status: "error" });
   expect(await prisma.syncRun.findFirstOrThrow({ where: { connectedAccountId: account.accountId } }))
     .toMatchObject({ status: "failed", errorCode: "GMAIL_UNAUTHORIZED", messagesStored: 0 });
+});
+
+test("stores one owned URL for a new message and skips it on a repeat sync", async () => {
+  const account = await fixture();
+  const bodyText = "Apply https://EXAMPLE.test/form?ref=apply&utm_source=first. " +
+    "Or https://example.test/form?ref=apply&fbclid=second.";
+  const { fetchedIds } = mockMailbox({ ids: ["with-link"], historyPages: [["with-link"]], bodyText });
+  const first = await sync(account.accountId, account.cookie);
+  expect(first.status).toBe(200);
+  expect(first.body.run.messagesStored).toBe(1);
+  const second = await sync(account.accountId, account.cookie);
+  expect(second.status).toBe(200);
+  expect(second.body.run.messagesStored).toBe(0);
+  expect(fetchedIds).toEqual(["with-link"]);
+  const message = await prisma.message.findFirstOrThrow({
+    where: { sourceId: account.sourceId }, include: { urls: true },
+  });
+  expect(message.urls).toEqual([expect.objectContaining({
+    userId: account.userId, messageId: message.id,
+    url: "https://example.test/form?ref=apply", host: "example.test", position: 6,
+  })]);
+});
+
+test("rejects a mixed URL batch with a foreign owner and inserts nothing", async () => {
+  const account = await fixture();
+  const other = await fixture();
+  const { id: messageId } = await prisma.message.create({
+    data: messageRow(account.userId, account.sourceId, "url-owner"),
+  });
+  const valid = { userId: account.userId, messageId, url: "https://example.test/", host: "example.test", position: 0 };
+  await expect(insertMessageUrls([
+    valid,
+    { ...valid, url: "https://example.test/foreign", userId: other.userId },
+  ])).rejects.toThrow("URL user does not match the message owner");
+  expect(await prisma.messageUrl.count({ where: { messageId } })).toBe(0);
+});
+
+test("skips duplicate URL rows for the same message", async () => {
+  const account = await fixture();
+  const { id: messageId } = await prisma.message.create({
+    data: messageRow(account.userId, account.sourceId, "url-duplicate"),
+  });
+  const url = { userId: account.userId, messageId, url: "https://example.test/", host: "example.test", position: 0 };
+  await expect(insertMessageUrls([url])).resolves.toBe(1);
+  await expect(insertMessageUrls([{ ...url, position: 7 }])).resolves.toBe(0);
+  expect(await prisma.messageUrl.findMany({ where: { messageId }, select: { position: true } }))
+    .toEqual([{ position: 0 }]);
 });
