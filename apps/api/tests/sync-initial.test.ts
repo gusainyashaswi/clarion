@@ -251,8 +251,9 @@ test("a second POST uses the pre-list cursor and picks up mail delivered during 
   }
 });
 
-test("records the initial checkpoint only after success", async () => {
+test("sets the first checkpoint timestamps to the successful run start", async () => {
   const account = await fixture();
+  expect(await prisma.syncCheckpoint.findUnique({ where: { connectedAccountId: account.accountId } })).toBeNull();
   mockMailbox();
   const result = await sync(account.accountId, account.cookie);
   expect(result.status).toBe(200);
@@ -387,6 +388,7 @@ test("keeps Gmail diagnostics out of the response and logs the failed fetch posi
 });
 
 const originalCursor = "private-original-cursor";
+const originalSyncTime = new Date("2026-12-06T02:00:00.137Z");
 
 function checkpointFor(connectedAccountId: string) {
   return prisma.syncCheckpoint.findUniqueOrThrow({ where: { connectedAccountId } });
@@ -394,17 +396,21 @@ function checkpointFor(connectedAccountId: string) {
 
 function seedCheckpoint(connectedAccountId: string, lastHistoryId: string | null = originalCursor) {
   return prisma.syncCheckpoint.create({
-    data: { connectedAccountId, lastHistoryId, initialSyncCompletedAt: sentAt, lastSuccessfulSyncAt: sentAt },
+    data: { connectedAccountId, lastHistoryId, initialSyncCompletedAt: originalSyncTime, lastSuccessfulSyncAt: originalSyncTime },
   });
 }
 
-test("backfills a completed checkpoint with no cursor", async () => {
+test("backfills a missing cursor without changing the original initial sync time", async () => {
   const account = await fixture();
   await seedCheckpoint(account.accountId, null);
   const { calls } = mockMailbox({ ids: [] });
-  expect((await sync(account.accountId, account.cookie)).status).toBe(200);
+  const result = await sync(account.accountId, account.cookie);
+  expect(result.status).toBe(200);
   expect(calls).toEqual(["profile", "messages"]);
-  expect(await checkpointFor(account.accountId)).toMatchObject({ lastHistoryId: profileId });
+  expect(await checkpointFor(account.accountId)).toMatchObject({
+    lastHistoryId: profileId, initialSyncCompletedAt: originalSyncTime,
+    lastSuccessfulSyncAt: new Date(result.body.run.startedAt),
+  });
 });
 
 test("collects history pages, skips stored IDs, and deduplicates new IDs", async () => {
@@ -422,7 +428,7 @@ test("collects history pages, skips stored IDs, and deduplicates new IDs", async
   expect(historyQueries.map((query) => query.get("startHistoryId"))).toEqual([originalCursor, originalCursor]);
   expect(historyQueries.map((query) => query.get("pageToken"))).toEqual([null, "1"]);
   expect(await checkpointFor(account.accountId)).toMatchObject({
-    lastHistoryId: finalHistoryId, initialSyncCompletedAt: sentAt,
+    lastHistoryId: finalHistoryId, initialSyncCompletedAt: originalSyncTime,
     lastSuccessfulSyncAt: new Date(result.body.run.startedAt),
   });
 });
@@ -448,7 +454,7 @@ test("recovers from expired history with a windowed re-list and preserves the in
   expect(result.body.run).toMatchObject({ trigger: "manual", messagesFetched: 2, messagesStored: 1 });
   expect(calls).toEqual(["history", "profile", "messages", "missing"]);
   expect(await checkpointFor(account.accountId)).toMatchObject({
-    lastHistoryId: profileId, initialSyncCompletedAt: sentAt,
+    lastHistoryId: profileId, initialSyncCompletedAt: originalSyncTime,
   });
   expect(logLines.map((line) => JSON.parse(line))).toEqual(expect.arrayContaining([
     expect.objectContaining({ path: "fallback" }),
