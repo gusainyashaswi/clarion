@@ -1,8 +1,8 @@
-import { loadEnv } from "@clarion/shared";
+import { createLogger, loadEnv } from "@clarion/shared";
 import { AppError } from "../../errors/app-error.js";
 import { findAccountForUser } from "../accounts/accounts.repository.js";
 import { getFreshAccessToken } from "../accounts/accounts.service.js";
-import { getMessage, listMessageIds } from "../gmail/gmail-client.js";
+import { getMessage, listMessageIds, type GmailMessage } from "../gmail/gmail-client.js";
 import { normalizeGmailMessage } from "../gmail/gmail-normalize.js";
 import {
   completeInitialSync, createSyncRun, existingExternalIds, findActiveGmailAccountForUser,
@@ -51,11 +51,17 @@ export async function runInitialSync(
       const freshIds = [...new Set(page.ids)].filter((id) => !seenIds.has(id));
       freshIds.forEach((id) => seenIds.add(id));
       const storedIds = freshIds.length ? await existingExternalIds(sourceId, freshIds) : new Set<string>();
-      for (const messageId of freshIds) {
-        if (storedIds.has(messageId)) {
-          continue;
+      const newIds = freshIds.filter((id) => !storedIds.has(id));
+      for (const [batchIndex, messageId] of newIds.entries()) {
+        let raw: GmailMessage;
+        try {
+          raw = await getMessage({ accessToken, messageId }, fetchImpl);
+        } catch (error) {
+          createLogger({ name: "api" }).warn({
+            event: "sync_message_fetch_failed", runId: run.id, batchIndex, batchSize: newIds.length,
+          });
+          throw error;
         }
-        const raw = await getMessage({ accessToken, messageId }, fetchImpl);
         const message = normalizeGmailMessage(raw, { connectedAccountId: accountId });
         rows.push({
           userId: account.userId, sourceId, sourceSpaceId: null,
