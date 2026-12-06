@@ -35,11 +35,15 @@ export async function requestJson(
   return decodeJson(text);
 }
 
-export function parseModelText(text: string | undefined, onParsed?: OnParsedModelOutput) {
+export function decodeModelText(text: string | undefined): unknown {
   if (text === undefined) {
     throw new ClassifierError("AI_INVALID_OUTPUT");
   }
-  const parsed = decodeJson(text);
+  return decodeJson(text);
+}
+
+export function parseModelText(text: string | undefined, onParsed?: OnParsedModelOutput) {
+  const parsed = decodeModelText(text);
   onParsed?.(parsed);
   return parseClassification(parsed);
 }

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { CATEGORIES } from "../categories.js";
 import { buildPrompt, type Classifier, type OnParsedModelOutput } from "../classifier.js";
 import { ClassifierError } from "../errors.js";
-import { parseModelText, requestJson } from "./request.js";
+import { buildExtractionPrompt, parseExtraction, type Extractor } from "../extractor.js";
+import { decodeModelText, parseModelText, requestJson } from "./request.js";
 
 const envelope = z.object({
   candidates: z.array(z.object({
@@ -57,11 +58,12 @@ async function readRetryWait(response: Response, now: () => number): Promise<Ret
   return { milliseconds: defaultRetryDelayMs, source: "fixed_backoff" };
 }
 
-export function createGeminiClassifier(
-  { apiKey, model }: { apiKey: string; model: string }, fetchImpl: typeof fetch = globalThis.fetch,
-  onParsed?: OnParsedModelOutput,
+type GeminiOptions = { apiKey: string; model: string };
+
+function createGeminiGenerate(
+  { apiKey, model }: GeminiOptions, fetchImpl: typeof fetch,
   timing: GeminiTiming = { now: () => performance.timeOrigin + performance.now(), sleep },
-): Classifier {
+) {
   const modelId = model.replace(/^models\//, "");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(modelId)) {
     throw new ClassifierError("AI_NOT_CONFIGURED");
@@ -100,29 +102,50 @@ export function createGeminiClassifier(
     }
   }
 
+  return async (prompt: string, responseJsonSchema?: object) => {
+    const body = {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema },
+    };
+    const request = pending.then(() => generate(body));
+    pending = request.then(() => undefined, () => undefined);
+    const data = await request;
+    const parts = envelope.safeParse(data).data?.candidates[0]?.content.parts;
+    return parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
+  };
+}
+
+const classificationSchema = {
+  type: "object",
+  properties: {
+    category: { type: "string", enum: CATEGORIES },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+  },
+  required: ["category", "confidence"],
+};
+
+export function createGeminiClassifier(
+  options: GeminiOptions, fetchImpl: typeof fetch = globalThis.fetch,
+  onParsed?: OnParsedModelOutput, timing?: GeminiTiming,
+): Classifier {
+  const generate = createGeminiGenerate(options, fetchImpl, timing);
   return {
     name: "gemini",
-    model,
+    model: options.model,
     async classify(input) {
-      const body = {
-        contents: [{ role: "user", parts: [{ text: buildPrompt(input) }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseJsonSchema: {
-            type: "object",
-            properties: {
-              category: { type: "string", enum: CATEGORIES },
-              confidence: { type: "number", minimum: 0, maximum: 1 },
-            },
-            required: ["category", "confidence"],
-          },
-        },
-      };
-      const request = pending.then(() => generate(body));
-      pending = request.then(() => undefined, () => undefined);
-      const data = await request;
-      const parts = envelope.safeParse(data).data?.candidates[0]?.content.parts;
-      return parseModelText(parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join(""), onParsed);
+      return parseModelText(await generate(buildPrompt(input), classificationSchema), onParsed);
+    },
+  };
+}
+
+export function createGeminiExtractor(options: GeminiOptions, fetchImpl: typeof fetch = globalThis.fetch): Extractor {
+  const generate = createGeminiGenerate(options, fetchImpl);
+  return {
+    name: "gemini",
+    model: options.model,
+    async extract(input) {
+      const raw = decodeModelText(await generate(buildExtractionPrompt(input)));
+      return parseExtraction(raw, input.kind, input.knownUrls);
     },
   };
 }

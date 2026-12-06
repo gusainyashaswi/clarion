@@ -26,6 +26,7 @@ model User {
   syncRuns          SyncRun[]
   messageUrls       MessageUrl[]
   messageClassifications MessageClassification[]
+  messageExtractions     MessageExtraction[]
 
   @@map("users")
 }
@@ -135,6 +136,7 @@ model Message {
   attachments        MessageAttachment[]
   urls               MessageUrl[]
   classifications    MessageClassification[]
+  extractions        MessageExtraction[]
 
   @@unique([sourceId, externalId])
   @@index([userId])
@@ -170,6 +172,49 @@ model MessageClassification {
   @@index([messageId])
   @@index([userId])
   @@map("message_classifications")
+}
+
+enum MessageExtractionStatus {
+  extracted
+  skipped
+  failed
+}
+
+enum ExtractionKind {
+  event
+  opportunity
+}
+
+/// Derived data traceable to stated message text. Null means not stated.
+model MessageExtraction {
+  id                   String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  messageId            String                  @map("message_id") @db.Uuid
+  userId               String                  @map("user_id") @db.Uuid
+  kind                 ExtractionKind
+  status               MessageExtractionStatus
+  name                 String?
+  organizer            String?
+  startsAt             DateTime?               @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime?               @map("ends_at") @db.Timestamptz(3)
+  timezoneName         String?                 @map("timezone_name")
+  location             String?
+  registrationDeadline DateTime?              @map("registration_deadline") @db.Timestamptz(3)
+  applicationDeadline  DateTime?               @map("application_deadline") @db.Timestamptz(3)
+  registrationUrl      String?                 @map("registration_url")
+  skipReason           String?                 @map("skip_reason")
+  errorCode            String?                 @map("error_code")
+  extractorVersion     Int                     @default(1) @map("extractor_version")
+  extractedProvider    String?                 @map("extracted_provider")
+  extractedModel       String?                 @map("extracted_model")
+  createdAt            DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  message              Message                 @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user                 User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, kind, extractorVersion])
+  @@index([messageId])
+  @@index([userId])
+  @@map("message_extractions")
 }
 
 model MessageUrl {
