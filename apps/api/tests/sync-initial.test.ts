@@ -10,6 +10,7 @@ import { encryptToken } from "../src/modules/accounts/token-crypto.js";
 import { generateSessionToken, hashSessionToken } from "../src/modules/auth/session-token.js";
 import type { GmailMessagePart } from "../src/modules/gmail/gmail-client.js";
 import { NORMALIZER_VERSION } from "../src/modules/gmail/gmail-normalize.js";
+import { PROCESSING_VERSION } from "../src/modules/messages/url-extract.js";
 import { insertMessageUrls } from "../src/modules/messages/messages.repository.js";
 import { insertMessagesIfAbsent, type SyncMessageRow } from "../src/modules/sync/sync.repository.js";
 
@@ -202,10 +203,11 @@ test("runs a manual sync across pages and returns the actual counts", async () =
   expect(fetchedIds).toEqual(["first", "second"]);
   const stored = await prisma.message.findMany({
     where: { sourceId: account.sourceId },
-    select: { normalizerVersion: true, processingStatus: true, processedAt: true },
+    select: { normalizerVersion: true, processingStatus: true, processedAt: true, processingVersion: true },
   });
   expect(stored).toEqual(Array.from({ length: 2 }, () => ({
-    normalizerVersion: NORMALIZER_VERSION, processingStatus: "pending", processedAt: null,
+    normalizerVersion: NORMALIZER_VERSION, processingStatus: "processed",
+    processedAt: new Date(result.body.run.startedAt), processingVersion: PROCESSING_VERSION,
   })));
   expect(pages.map((page) => page.searchParams.get("pageToken"))).toEqual([null, "next"]);
   expect(pages[0].searchParams.get("q")).toBe(
@@ -511,6 +513,10 @@ test("stores one owned URL for a new message and skips it on a repeat sync", asy
   expect(fetchedIds).toEqual(["with-link"]);
   const message = await prisma.message.findFirstOrThrow({
     where: { sourceId: account.sourceId }, include: { urls: true },
+  });
+  expect(message).toMatchObject({
+    processingStatus: "processed", processingVersion: PROCESSING_VERSION,
+    processedAt: new Date(first.body.run.startedAt),
   });
   expect(message.urls).toEqual([expect.objectContaining({
     userId: account.userId, messageId: message.id,
