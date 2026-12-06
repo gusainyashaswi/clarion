@@ -8,6 +8,7 @@ import { createApp } from "../src/index.js";
 import { upsertGoogleAccount } from "../src/modules/accounts/accounts.repository.js";
 import { encryptToken } from "../src/modules/accounts/token-crypto.js";
 import { generateSessionToken, hashSessionToken } from "../src/modules/auth/session-token.js";
+import type { GmailMessagePart } from "../src/modules/gmail/gmail-client.js";
 import { NORMALIZER_VERSION } from "../src/modules/gmail/gmail-normalize.js";
 import { insertMessageUrls } from "../src/modules/messages/messages.repository.js";
 import { insertMessagesIfAbsent, type SyncMessageRow } from "../src/modules/sync/sync.repository.js";
@@ -68,13 +69,14 @@ async function fixture() {
   return { userId, accountId, sourceId: account.sourceId, cookie: `clarion_session=${token}` };
 }
 
-function rawMessage(id: string, bodyText = content) {
+function rawMessage(id: string, bodyText = content, parts: GmailMessagePart[] = []) {
   return {
     id, threadId: `thread-${id}`, internalDate: String(sentAt.getTime()), labelIds: ["INBOX"], snippet: "fixture snippet",
     payload: {
       mimeType: "text/plain",
       headers: [{ name: "From", value: sender }, { name: "To", value: "recipient@example.test" }],
       body: { data: Buffer.from(bodyText).toString("base64url") },
+      parts,
     },
   };
 }
@@ -90,8 +92,8 @@ const profileId = "private-profile-cursor";
 const finalHistoryId = "private-final-cursor";
 
 function mockMailbox({
-  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false, historyPages = [[]], historyExpired = false, bodyText = content,
-}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean; historyPages?: string[][]; historyExpired?: boolean; bodyText?: string } = {}) {
+  ids = ["first", "second"], nextPageIds = [], failureId, failureReason, unauthorized = false, historyPages = [[]], historyExpired = false, bodyText = content, parts = [],
+}: { ids?: string[]; nextPageIds?: string[]; failureId?: string; failureReason?: string; unauthorized?: boolean; historyPages?: string[][]; historyExpired?: boolean; bodyText?: string; parts?: GmailMessagePart[] } = {}) {
   const fetchedIds: string[] = [];
   const pages: URL[] = [];
   const historyQueries: URLSearchParams[] = [];
@@ -145,7 +147,7 @@ function mockMailbox({
     fetchedIds.push(id);
     expect(url.searchParams.get("format")).toBe("full");
     if (id !== failureId) {
-      return Response.json(rawMessage(id, bodyText));
+      return Response.json(rawMessage(id, bodyText, parts));
     }
     const privateMessage = `${content} ${sender} ${accessToken}`;
     return failureReason
@@ -540,4 +542,49 @@ test("skips duplicate URL rows for the same message", async () => {
   await expect(insertMessageUrls([{ ...url, position: 7 }])).resolves.toBe(0);
   expect(await prisma.messageUrl.findMany({ where: { messageId }, select: { position: true } }))
     .toEqual([{ position: 0 }]);
+});
+
+test("stores attachment metadata once without leaking it or changing existing rows on repeat sync", async () => {
+  const account = await fixture();
+  const filename = "private-fixture.pdf";
+  const mimeType = "application/pdf";
+  const attachmentId = "private-attachment-fixture";
+  const attachmentData = "cHJpdmF0ZS1hdHRhY2htZW50";
+  const { fetchedIds } = mockMailbox({
+    ids: ["with-attachment"], historyPages: [["with-attachment"]],
+    bodyText: "See https://example.test/apply.",
+    parts: [
+      { filename, mimeType, body: { size: 18, attachmentId, data: attachmentData } },
+      { mimeType, body: { size: 18, attachmentId: "nameless-fixture" } },
+    ],
+  });
+
+  const first = await sync(account.accountId, account.cookie);
+  expect(first.status).toBe(200);
+  expect(first.body.run.messagesStored).toBe(1);
+  const message = await prisma.message.findFirstOrThrow({
+    where: { sourceId: account.sourceId }, include: { attachments: true, urls: true },
+  });
+  expect(message.userId).toBe(account.userId);
+  expect(message.attachments).toEqual([{
+    id: expect.any(String), messageId: message.id, createdAt: expect.any(Date),
+    filename, mimeType, sizeBytes: 18, externalAttachmentId: attachmentId,
+  }]);
+  expect(message.urls).toHaveLength(1);
+  const counts = () => Promise.all([
+    prisma.message.count({ where: { sourceId: account.sourceId } }),
+    prisma.messageUrl.count({ where: { message: { sourceId: account.sourceId } } }),
+    prisma.messageAttachment.count({ where: { message: { sourceId: account.sourceId } } }),
+  ]);
+  const before = await counts();
+
+  const second = await sync(account.accountId, account.cookie);
+  expect(second.status).toBe(200);
+  expect(second.body.run.messagesStored).toBe(0);
+  expect(fetchedIds).toEqual(["with-attachment"]);
+  expect(await counts()).toEqual(before);
+  for (const value of [filename, mimeType, attachmentId, attachmentData]) {
+    expect(first.raw + second.raw).not.toContain(value);
+    expect(logLines.join("")).not.toContain(value);
+  }
 });

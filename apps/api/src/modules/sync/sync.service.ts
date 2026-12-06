@@ -1,4 +1,4 @@
-import { createLogger, loadEnv } from "@clarion/shared";
+import { createLogger, loadEnv, type NormalizedMessage } from "@clarion/shared";
 import { AppError } from "../../errors/app-error.js";
 import { findAccountForUser } from "../accounts/accounts.repository.js";
 import { getFreshAccessToken } from "../accounts/accounts.service.js";
@@ -44,6 +44,7 @@ export async function runSync(
     const { accessToken } = await getFreshAccessToken(userId, accountId, now);
     const rows: SyncMessageRow[] = [];
     const urlsByExternalId = new Map<string, ExtractedUrl[]>();
+    const attachmentsByExternalId = new Map<string, NormalizedMessage["attachments"]>();
     const seenIds = new Set<string>();
 
     async function stageMessages(ids: string[]) {
@@ -63,6 +64,7 @@ export async function runSync(
         }
         const message = normalizeGmailMessage(raw, { connectedAccountId: accountId });
         urlsByExternalId.set(message.externalId, extractUrls(message.content));
+        attachmentsByExternalId.set(message.externalId, message.attachments);
         rows.push({
           userId, sourceId, sourceSpaceId: null,
           externalId: message.externalId, conversationId: message.conversationId, sender: message.sender,
@@ -112,7 +114,7 @@ export async function runSync(
     }
 
     const completed = await completeSync({
-      userId, accountId, sourceId, runId: run.id, messagesFetched, rows, urlsByExternalId, previousCheckpoint,
+      userId, accountId, sourceId, runId: run.id, messagesFetched, rows, urlsByExternalId, attachmentsByExternalId, previousCheckpoint,
       checkpoint: {
         connectedAccountId: accountId, lastHistoryId: lastHistoryId ?? null,
         lastSuccessfulSyncAt: now,
