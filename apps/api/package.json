@@ -6,11 +6,13 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
     "reprocess:messages": "node --env-file-if-exists=../../.env dist/scripts/reprocess-messages.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ai:compare": "node --env-file-if-exists=../../.env dist/scripts/compare-classifiers.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {
+    "@clarion/ai": "workspace:*",
     "@clarion/database": "workspace:*",
     "@clarion/shared": "workspace:*",
     "express": "^5.0.0",

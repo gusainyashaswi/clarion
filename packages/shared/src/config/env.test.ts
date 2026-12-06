@@ -2,10 +2,13 @@ import { expect, test } from "vitest";
 import { oauthTestEnv } from "../../../../tests/oauth-env.mjs";
 import { envSchema, loadEnv } from "../index.js";
 
-const localEnv = { ...oauthTestEnv, DATABASE_URL: "postgresql://localhost:5432/clarion" };
+const localEnv = { ...oauthTestEnv, DATABASE_URL: "postgresql://localhost:5432/clarion", OLLAMA_MODEL: "fixture-local-model" };
 
 test("defaults to development and port 3000", () => {
-  expect(loadEnv(localEnv)).toEqual({ ...localEnv, NODE_ENV: "development", PORT: 3000, SYNC_INITIAL_WINDOW_DAYS: 30 });
+  expect(loadEnv(localEnv)).toEqual({
+    ...localEnv, NODE_ENV: "development", PORT: 3000, SYNC_INITIAL_WINDOW_DAYS: 30,
+    AI_PROVIDER: "local", OLLAMA_BASE_URL: "http://localhost:11434",
+  });
 });
 
 test("coerces a valid port to a number", () => {
@@ -64,4 +67,33 @@ test.each(["0", "366"])("rejects the out-of-range initial sync window %s", (days
 
 test("coerces the initial sync window to a number", () => {
   expect(loadEnv({ ...localEnv, SYNC_INITIAL_WINDOW_DAYS: "45" }).SYNC_INITIAL_WINDOW_DAYS).toBe(45);
+});
+
+test("defaults the AI provider and Ollama base URL when unset or blank", () => {
+  expect(loadEnv({ ...localEnv, AI_PROVIDER: "", OLLAMA_BASE_URL: "" })).toMatchObject({
+    AI_PROVIDER: "local", OLLAMA_BASE_URL: "http://localhost:11434",
+  });
+});
+
+test("requires OLLAMA_MODEL for the local provider", () => {
+  expect(() => loadEnv({ ...localEnv, OLLAMA_MODEL: "" })).toThrow(/^OLLAMA_MODEL:/);
+});
+
+test("requires GEMINI_API_KEY for Gemini", () => {
+  expect(() => loadEnv({ ...localEnv, AI_PROVIDER: "gemini", GEMINI_MODEL: "fixture-model" })).toThrow(/^GEMINI_API_KEY:/);
+});
+
+test("requires GEMINI_MODEL for Gemini without printing the key", () => {
+  expect(() => loadEnv({ ...localEnv, AI_PROVIDER: "gemini", GEMINI_API_KEY: "fixture-only-key" }))
+    .toThrow(/^GEMINI_MODEL: Required for the selected AI provider$/);
+});
+
+test("accepts Gemini with both required values and blank Ollama model", () => {
+  expect(loadEnv({
+    ...localEnv, AI_PROVIDER: "gemini", OLLAMA_MODEL: "", GEMINI_API_KEY: "fixture-only-key", GEMINI_MODEL: "fixture-model",
+  })).toMatchObject({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "fixture-only-key", GEMINI_MODEL: "fixture-model" });
+});
+
+test("rejects an invalid AI provider", () => {
+  expect(() => loadEnv({ ...localEnv, AI_PROVIDER: "invalid" })).toThrow(/^AI_PROVIDER:/);
 });
