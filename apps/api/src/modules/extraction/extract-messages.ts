@@ -50,7 +50,13 @@ export async function extractMessages({ extractor, kind, batchSize = 10, userId 
           : result;
         const validated = parseExtraction(sanitized, kind, knownUrls);
         outcome = validated.status === "extracted"
-          ? { status: "extracted", fields: convertExtractionTimes(validated.fields) }
+          ? {
+            status: "extracted",
+            fields: {
+              ...convertExtractionTimes(validated.fields),
+              applicationDeadlineDate: "applicationDeadlineDate" in validated.fields ? validated.fields.applicationDeadlineDate : null,
+            },
+          }
           : validated;
       } catch (error) {
         outcome = { status: "failed", errorCode: error instanceof ClassifierError ? error.code : "EXTRACTION_UNEXPECTED" };

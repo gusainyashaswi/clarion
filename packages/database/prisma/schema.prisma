@@ -200,6 +200,7 @@ model MessageExtraction {
   location             String?
   registrationDeadline DateTime?              @map("registration_deadline") @db.Timestamptz(3)
   applicationDeadline  DateTime?               @map("application_deadline") @db.Timestamptz(3)
+  applicationDeadlineDate DateTime?            @map("application_deadline_date") @db.Date
   registrationUrl      String?                 @map("registration_url")
   skipReason           String?                 @map("skip_reason")
   errorCode            String?                 @map("error_code")
