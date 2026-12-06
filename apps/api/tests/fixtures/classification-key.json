@@ -1,0 +1,34 @@
+{
+  "attachment-only": {
+    "category": "general",
+    "rationale": "The PDF is the only part, and the subject gives no indication of its purpose."
+  },
+  "bounce": {
+    "category": "general",
+    "rationale": "The delivery report explains a failed delivery without asking the recipient to take action."
+  },
+  "empty-body": {
+    "category": "general",
+    "rationale": "The message has no body and its headers do not identify a more specific category."
+  },
+  "forwarded-thread": {
+    "category": "general",
+    "rationale": "The inner message mentions a registration page without identifying what the registration is for or asking the recipient to act."
+  },
+  "inline-image": {
+    "category": "general",
+    "rationale": "The only text is a generic illustration caption with no more specific purpose."
+  },
+  "newsletter-tracking": {
+    "category": "promotional",
+    "rationale": "The newsletter promotes registration through a tracked call-to-action link alongside its archive link."
+  },
+  "non-utf8-charset": {
+    "category": "general",
+    "rationale": "As far as the charset-damaged text is readable, it is an isolated word fragment with no clear purpose."
+  },
+  "reply-chain": {
+    "category": "general",
+    "rationale": "The newest reply confirms an unspecified plan without requesting action or identifying an event."
+  }
+}
