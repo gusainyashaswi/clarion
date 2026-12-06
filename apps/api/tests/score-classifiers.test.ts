@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { CATEGORIES, ClassifierError, type Category, type ClassificationInput, type Classifier } from "@clarion/ai";
 import { expect, test, vi } from "vitest";
-import { scoreClassifiers } from "../src/scripts/score-classifiers.js";
+import { formatProviderHeader, scoreClassifiers } from "../src/scripts/score-classifiers.js";
 
 const root = new URL("./fixtures/", import.meta.url);
 const corpus = new URL("email/", root);
@@ -67,4 +67,20 @@ test("formats only fixture names, categories, confidence and safe counts", async
       }
     }
   }
+});
+
+test("provider header reports the selected model without a key or URL", () => {
+  const config = {
+    AI_PROVIDER: "gemini" as const,
+    OLLAMA_BASE_URL: "http://private.example.test:11434",
+    OLLAMA_MODEL: "qwen3:8b",
+    GEMINI_MODEL: "gemini-2.5-flash",
+    GEMINI_API_KEY: "fake-private-key",
+  };
+  const header = formatProviderHeader(config);
+  expect(header).toBe("provider=gemini model=gemini-2.5-flash");
+  expect(header).not.toContain(config.GEMINI_API_KEY);
+  expect(header).not.toContain(config.OLLAMA_BASE_URL);
+  expect(formatProviderHeader({ ...config, AI_PROVIDER: "local" })).toBe("provider=local model=qwen3:8b");
+  expect(() => formatProviderHeader({ ...config, GEMINI_MODEL: config.OLLAMA_BASE_URL })).toThrow("AI_NOT_CONFIGURED");
 });

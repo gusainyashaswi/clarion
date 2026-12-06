@@ -1,4 +1,4 @@
-import { parseClassification } from "../classifier.js";
+import { parseClassification, type OnParsedModelOutput } from "../classifier.js";
 import { ClassifierError } from "../errors.js";
 
 function decodeJson(text: string): unknown {
@@ -35,9 +35,11 @@ export async function requestJson(
   return decodeJson(text);
 }
 
-export function parseModelText(text: string | undefined) {
+export function parseModelText(text: string | undefined, onParsed?: OnParsedModelOutput) {
   if (text === undefined) {
     throw new ClassifierError("AI_INVALID_OUTPUT");
   }
-  return parseClassification(decodeJson(text));
+  const parsed = decodeJson(text);
+  onParsed?.(parsed);
+  return parseClassification(parsed);
 }

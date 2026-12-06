@@ -55,3 +55,5 @@ export function parseClassification(raw: unknown): ClassificationResult {
   }
   return result.data;
 }
+
+export type OnParsedModelOutput = (parsed: unknown) => void;

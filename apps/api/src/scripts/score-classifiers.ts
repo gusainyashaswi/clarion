@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { categorySchema, ClassifierError, createClassifier, type Category, type ClassificationInput, type Classifier } from "@clarion/ai";
+import { categorySchema, ClassifierError, createClassifier, type Category, type ClassifierConfig, type ClassificationInput, type Classifier } from "@clarion/ai";
 import { loadEnv } from "@clarion/shared";
 import { z } from "zod";
 
@@ -52,6 +52,15 @@ export async function scoreClassifiers(fixtures: readonly ScoringFixture[], clas
   return { lines, errors };
 }
 
+export function formatProviderHeader(config: ClassifierConfig): string {
+  const model = config.AI_PROVIDER === "gemini" ? config.GEMINI_MODEL : config.OLLAMA_MODEL;
+  const modelName = /^(?:[\w.-]+\/)*[\w.-]+(?::[\w.-]+)?$/;
+  if (!model || model.trim() !== model || !modelName.test(model) || (config.GEMINI_API_KEY && model.includes(config.GEMINI_API_KEY))) {
+    throw new ClassifierError("AI_NOT_CONFIGURED");
+  }
+  return `provider=${config.AI_PROVIDER} model=${model}`;
+}
+
 async function main() {
   const root = resolve(__dirname, "../../tests/fixtures");
   const corpus = join(root, "email");
@@ -66,8 +75,10 @@ async function main() {
     name, expected: key[name].category,
     input: inputSchema.parse(JSON.parse(await readFile(join(corpus, name, "expected.json"), "utf8"))),
   })));
-  const { lines, errors } = await scoreClassifiers(fixtures, createClassifier(loadEnv()));
-  console.log(lines.join("\n"));
+  const env = loadEnv();
+  const header = formatProviderHeader(env);
+  const { lines, errors } = await scoreClassifiers(fixtures, createClassifier(env));
+  console.log([header, ...lines].join("\n"));
   process.exitCode = errors === fixtures.length ? 1 : 0;
 }
 
