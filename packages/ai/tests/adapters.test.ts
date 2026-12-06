@@ -27,7 +27,7 @@ test("Ollama requests nonstreaming JSON classification and validates the respons
   expect(String(url)).toBe("http://localhost:11434/api/generate");
   expect(request).toMatchObject({ method: "POST", redirect: "error", signal: expect.any(AbortSignal) });
   expect(JSON.parse(String(request?.body))).toEqual({
-    model: local.model, prompt: buildPrompt(input), format: "json", stream: false,
+    model: local.model, prompt: buildPrompt(input), format: "json", stream: false, think: false,
   });
 });
 
@@ -96,4 +96,23 @@ test("factory chooses local or Gemini and refuses a missing local model", () => 
   expect(() => createClassifier({ ...base, AI_PROVIDER: "local" }, transport)).toThrow(
     expect.objectContaining({ code: "AI_NOT_CONFIGURED" }),
   );
+});
+
+test("Ollama sends think true when enabled and keeps nonstreaming JSON", async () => {
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ response: JSON.stringify(result) }));
+  await createOllamaClassifier({ ...local, think: true }, transport).classify(input);
+  expect(JSON.parse(String(transport.mock.calls[0][1]?.body))).toMatchObject({
+    format: "json", stream: false, think: true,
+  });
+});
+
+test.each([
+  ["on", true], ["off", false],
+] as const)("factory passes Ollama reasoning %s to the request", async (setting, think) => {
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ response: JSON.stringify(result) }));
+  const classifier = createClassifier({
+    AI_PROVIDER: "local", OLLAMA_BASE_URL: local.baseUrl, OLLAMA_MODEL: local.model, OLLAMA_THINK: setting,
+  }, transport);
+  await classifier.classify(input);
+  expect(JSON.parse(String(transport.mock.calls[0][1]?.body))).toMatchObject({ think });
 });

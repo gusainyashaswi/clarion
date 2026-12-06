@@ -19,6 +19,7 @@ export const envSchema = z.object({
   AI_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["local", "gemini"]).default("local")),
   OLLAMA_BASE_URL: z.preprocess(emptyToUndefined, z.url().default("http://localhost:11434")),
   OLLAMA_MODEL: optionalAiValue,
+  OLLAMA_THINK: z.enum(["on", "off"]).default("off"),
   GEMINI_API_KEY: optionalAiValue,
   GEMINI_MODEL: optionalAiValue,
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).optional(),

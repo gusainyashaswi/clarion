@@ -7,7 +7,7 @@ const localEnv = { ...oauthTestEnv, DATABASE_URL: "postgresql://localhost:5432/c
 test("defaults to development and port 3000", () => {
   expect(loadEnv(localEnv)).toEqual({
     ...localEnv, NODE_ENV: "development", PORT: 3000, SYNC_INITIAL_WINDOW_DAYS: 30,
-    AI_PROVIDER: "local", OLLAMA_BASE_URL: "http://localhost:11434",
+    AI_PROVIDER: "local", OLLAMA_BASE_URL: "http://localhost:11434", OLLAMA_THINK: "off",
   });
 });
 
@@ -96,4 +96,16 @@ test("accepts Gemini with both required values and blank Ollama model", () => {
 
 test("rejects an invalid AI provider", () => {
   expect(() => loadEnv({ ...localEnv, AI_PROVIDER: "invalid" })).toThrow(/^AI_PROVIDER:/);
+});
+
+test("defaults Ollama reasoning to off", () => {
+  expect(loadEnv(localEnv).OLLAMA_THINK).toBe("off");
+});
+
+test("accepts on for Ollama reasoning", () => {
+  expect(loadEnv({ ...localEnv, OLLAMA_THINK: "on" }).OLLAMA_THINK).toBe("on");
+});
+
+test("rejects an invalid Ollama reasoning setting by name", () => {
+  expect(() => loadEnv({ ...localEnv, OLLAMA_THINK: "maybe" })).toThrow(/^OLLAMA_THINK:/);
 });
