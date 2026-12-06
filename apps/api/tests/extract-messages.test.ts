@@ -18,14 +18,14 @@ vi.mock("@clarion/shared", async (importOriginal) => {
 const users: string[] = [];
 const network = vi.fn<typeof fetch>();
 const sentAt = new Date("2038-05-17T12:00:00Z");
-const startsAt = "2038-05-18T09:00:00-04:00";
+const startLocal = "2038-05-18T09:00";
 const link = "https://example.test/register";
 const content = "Private fixture invitation for tomorrow.";
 const sender = "private-sender@example.test";
 const subject = "Private fixture subject";
 const fields = {
-  name: "Private fixture event", startsAt, endsAt: null, organizer: null,
-  location: null, timezoneName: null, registrationDeadline: null, registrationUrl: link,
+  name: "Private fixture event", startLocal, endLocal: null, organizer: null,
+  location: null, timezoneName: "America/New_York", registrationDeadlineLocal: null, registrationUrl: link,
 };
 const noWork = { scanned: 0, extracted: 0, skipped: 0, failed: 0 };
 
@@ -80,7 +80,7 @@ test("stores UTC event times, passes only allowed input fields, skips general an
   const { id } = messages[0];
   expect(await extractMessages({ userId, extractor, kind: "event" })).toEqual({ scanned: 1, extracted: 1, skipped: 0, failed: 0 });
   expect(extract).toHaveBeenCalledExactlyOnceWith({
-    kind: "event", subject, sender, content, knownUrls: [link], referenceTimeIso: sentAt.toISOString(),
+    kind: "event", subject, sender, content, knownUrls: [link], referenceTimeIso: "2038-05-17T17:30:00.000+05:30",
   });
   expect(await extractionFor(id)).toMatchObject({
     userId, status: "extracted", startsAt: new Date("2038-05-18T13:00:00Z"),
@@ -107,8 +107,8 @@ test("stores an opportunity deadline and discards URLs absent from the message",
   const { userId, messages: [message] } = await fixture(["opportunity"]);
   const { extractor, extract } = mockExtractor();
   extract.mockResolvedValue({ status: "extracted", fields: {
-    name: "Fixture internship", organizer: null, timezoneName: null,
-    applicationDeadline: "2038-05-18T09:00:00+02:00", registrationUrl: "https://example.test/invented",
+    name: "Fixture internship", organizer: null, timezoneName: "Europe/Paris",
+    applicationDeadlineLocal: "2038-05-18T09:00", registrationUrl: "https://example.test/invented",
   } });
   expect(await extractMessages({ userId, extractor, kind: "opportunity" }))
     .toEqual({ scanned: 1, extracted: 1, skipped: 0, failed: 0 });
@@ -120,7 +120,7 @@ test("stores an opportunity deadline and discards URLs absent from the message",
 test("fails invalid dates safely, continues through the cursor and retries the same row", async () => {
   const { userId, messages: [first, second] } = await fixture(["event", "event"]);
   const { extractor, extract } = mockExtractor();
-  extract.mockResolvedValueOnce({ status: "extracted", fields: { ...fields, startsAt: "private-invalid-date" } });
+  extract.mockResolvedValueOnce({ status: "extracted", fields: { ...fields, startLocal: "private-invalid-date" } });
   expect(await extractMessages({ userId, extractor, kind: "event", batchSize: 1 }))
     .toEqual({ scanned: 2, extracted: 1, skipped: 0, failed: 1 });
   const failed = await extractionFor(first.id);

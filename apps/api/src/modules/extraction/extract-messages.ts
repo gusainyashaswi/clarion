@@ -1,7 +1,8 @@
 import { stderr } from "node:process";
-import { CLASSIFIER_VERSION, EXTRACTOR_VERSION, ClassifierError, parseExtraction, type ExtractionKind, type Extractor } from "@clarion/ai";
+import { CLASSIFIER_VERSION, ClassifierError, parseExtraction, type ExtractionKind, type Extractor } from "@clarion/ai";
 import { createLogger } from "@clarion/shared";
-import { storeMessageExtraction, type ExtractionOutcome } from "./extractions.repository.js";
+import { convertExtractionTimes, extractionReferenceTime } from "./extraction-time.js";
+import { currentExtractionVersion, storeMessageExtraction, type ExtractionOutcome } from "./extractions.repository.js";
 
 export async function extractMessages({ extractor, kind, batchSize = 10, userId }: {
   extractor: Extractor; kind: ExtractionKind; batchSize?: number; userId?: string;
@@ -23,7 +24,7 @@ export async function extractMessages({ extractor, kind, batchSize = 10, userId 
         userId,
         id: cursor ? { gt: cursor } : undefined,
         classifications: { some: { classifierVersion: CLASSIFIER_VERSION, status: "classified", category: kind } },
-        extractions: { none: { kind, extractorVersion: EXTRACTOR_VERSION, status: { in: ["extracted", "skipped"] } } },
+        extractions: { none: { kind, extractorVersion: currentExtractionVersion(), status: { in: ["extracted", "skipped"] } } },
       },
       orderBy: { id: "asc" },
       take: batchSize,
@@ -41,13 +42,16 @@ export async function extractMessages({ extractor, kind, batchSize = 10, userId 
       let outcome: ExtractionOutcome;
       try {
         const result = await extractor.extract({
-          kind, subject, sender, content, knownUrls, referenceTimeIso: sentAt.toISOString(),
+          kind, subject, sender, content, knownUrls, referenceTimeIso: extractionReferenceTime(sentAt),
         });
         const sanitized = result.status === "extracted" && typeof result.fields?.registrationUrl === "string" &&
           !knownUrls.includes(result.fields.registrationUrl)
           ? { ...result, fields: { ...result.fields, registrationUrl: null } }
           : result;
-        outcome = parseExtraction(sanitized, kind, knownUrls);
+        const validated = parseExtraction(sanitized, kind, knownUrls);
+        outcome = validated.status === "extracted"
+          ? { status: "extracted", fields: convertExtractionTimes(validated.fields) }
+          : validated;
       } catch (error) {
         outcome = { status: "failed", errorCode: error instanceof ClassifierError ? error.code : "EXTRACTION_UNEXPECTED" };
       }
