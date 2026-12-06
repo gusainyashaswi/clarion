@@ -80,11 +80,14 @@ async function logFailure(response: Response, error: AppError): Promise<AppError
 
 /** Internal request helper. Its delay can be replaced in retry tests. */
 export async function gmailRequest<T>(
-  { accessToken, messageId, query }: { accessToken: string; messageId?: string; query: URLSearchParams },
+  { accessToken, messageId, query, resource = "messages" }: {
+    accessToken: string; messageId?: string; query: URLSearchParams;
+    resource?: "messages" | "profile" | "history";
+  },
   fetchImpl: typeof fetch = globalThis.fetch,
   delay: (milliseconds: number) => Promise<void> = sleep,
 ): Promise<T> {
-  const endpoint = messageId === undefined ? "messages" : `messages/${encodeURIComponent(messageId)}`;
+  const endpoint = messageId === undefined ? resource : `messages/${encodeURIComponent(messageId)}`;
   const url = new URL(endpoint, gmailBaseUrl);
   url.search = query.toString();
 
@@ -109,6 +112,10 @@ export async function gmailRequest<T>(
 
     if (response.status === 401) {
       throw await logFailure(response, new AppError("Gmail HTTP 401", 401, "GMAIL_UNAUTHORIZED", false));
+    }
+
+    if (resource === "history" && response.status === 404) {
+      throw await logFailure(response, new AppError("Gmail history expired", 409, "GMAIL_HISTORY_EXPIRED", false));
     }
 
     const retryable = response.status === 429 || (response.status >= 500 && response.status < 600);
@@ -147,4 +154,36 @@ export async function getMessage(
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<GmailMessage> {
   return gmailRequest({ accessToken, messageId, query: new URLSearchParams({ format: "full" }) }, fetchImpl);
+}
+
+export async function getProfileHistoryId(
+  { accessToken }: { accessToken: string },
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<string> {
+  const { historyId } = await gmailRequest<{ historyId?: string }>({
+    accessToken, resource: "profile", query: new URLSearchParams(),
+  }, fetchImpl);
+  if (typeof historyId !== "string" || !historyId) {
+    throw requestFailed();
+  }
+  return historyId;
+}
+
+export async function listHistoryMessageIds(
+  { accessToken, startHistoryId, pageToken }: {
+    accessToken: string; startHistoryId: string; pageToken?: string;
+  },
+  fetchImpl: typeof fetch = globalThis.fetch,
+) {
+  const query = new URLSearchParams({ startHistoryId, historyTypes: "messageAdded" });
+  if (pageToken !== undefined) {
+    query.set("pageToken", pageToken);
+  }
+  const response = await gmailRequest<{
+    history?: { messagesAdded?: { message: { id: string } }[] }[];
+    nextPageToken?: string;
+    historyId?: string;
+  }>({ accessToken, resource: "history", query }, fetchImpl);
+  const ids = response.history?.flatMap((entry) => entry.messagesAdded?.map(({ message }) => message.id) ?? []);
+  return { messageIds: [...new Set(ids)], nextPageToken: response.nextPageToken, historyId: response.historyId };
 }

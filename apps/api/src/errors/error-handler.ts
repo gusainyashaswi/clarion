@@ -33,7 +33,7 @@ export function errorHandler(
   const logger: ReturnType<typeof createLogger> = request.app.locals.logger;
   if (err instanceof AppError) {
     if (err instanceof SyncRunError) {
-      logger.warn({ runId: err.runId, errorCode: err.code }, "Initial sync failed");
+      logger.warn({ runId: err.runId, errorCode: err.code, path: err.path }, "Gmail sync failed");
     } else if (err.code === "INVALID_CREDENTIALS") {
       logger.warn("Login failed");
     } else if (err.code.startsWith("OAUTH_") ||

@@ -2,23 +2,25 @@ import { createLogger, loadEnv } from "@clarion/shared";
 import { AppError } from "../../errors/app-error.js";
 import { findAccountForUser } from "../accounts/accounts.repository.js";
 import { getFreshAccessToken } from "../accounts/accounts.service.js";
-import { getMessage, listMessageIds, type GmailMessage } from "../gmail/gmail-client.js";
+import { getMessage, getProfileHistoryId, listHistoryMessageIds, listMessageIds, type GmailMessage } from "../gmail/gmail-client.js";
 import { normalizeGmailMessage } from "../gmail/gmail-normalize.js";
 import {
-  completeInitialSync, createSyncRun, existingExternalIds, findActiveGmailAccountForUser,
-  finishSyncRun, markSyncAccountError, type SyncMessageRow,
+  completeSync, createSyncRun, existingExternalIds, findActiveGmailAccountForUser,
+  finishSyncRun, markSyncAccountError, readCheckpoint, type SyncMessageRow,
 } from "./sync.repository.js";
 
 const secondsPerDay = 86_400;
 const pageSize = 500;
 
+type SyncPath = "initial" | "incremental" | "fallback";
+
 export class SyncRunError extends AppError {
-  constructor(public readonly runId: string, error: AppError) {
+  constructor(public readonly runId: string, public readonly path: SyncPath, error: AppError) {
     super(error.message, error.statusCode, error.code, error.expose);
   }
 }
 
-export async function runInitialSync(
+export async function runSync(
   { userId, accountId, now }: { userId: string; accountId: string; now: Date },
   fetchImpl: typeof fetch = globalThis.fetch,
 ) {
@@ -30,25 +32,20 @@ export async function runInitialSync(
     }
     throw new AppError("Connected account not found", 404, "ACCOUNT_NOT_FOUND", true);
   }
-  if (account.syncCheckpoint?.initialSyncCompletedAt) {
-    throw new AppError("Initial sync already completed", 409, "INITIAL_SYNC_ALREADY_DONE", true);
-  }
+  const previousCheckpoint = await readCheckpoint(accountId);
+  const startHistoryId = previousCheckpoint?.initialSyncCompletedAt ? previousCheckpoint.lastHistoryId : null;
+  let path: SyncPath = startHistoryId ? "incremental" : "initial";
 
   const sourceId = account.source.id;
   const run = await createSyncRun({ connectedAccountId: accountId, userId, trigger: "manual", startedAt: now });
   let messagesFetched = 0;
   try {
     const { accessToken } = await getFreshAccessToken(userId, accountId, now);
-    const afterEpochSeconds = Math.floor(now.getTime() / 1000) -
-      loadEnv().SYNC_INITIAL_WINDOW_DAYS * secondsPerDay;
     const rows: SyncMessageRow[] = [];
     const seenIds = new Set<string>();
-    const seenPageTokens = new Set<string>();
-    let pageToken: string | undefined;
-    do {
-      const page = await listMessageIds({ accessToken, afterEpochSeconds, pageToken, maxResults: pageSize }, fetchImpl);
-      messagesFetched += page.ids.length;
-      const freshIds = [...new Set(page.ids)].filter((id) => !seenIds.has(id));
+
+    async function stageMessages(ids: string[]) {
+      const freshIds = [...new Set(ids)].filter((id) => !seenIds.has(id));
       freshIds.forEach((id) => seenIds.add(id));
       const storedIds = freshIds.length ? await existingExternalIds(sourceId, freshIds) : new Set<string>();
       const newIds = freshIds.filter((id) => !storedIds.has(id));
@@ -64,27 +61,67 @@ export async function runInitialSync(
         }
         const message = normalizeGmailMessage(raw, { connectedAccountId: accountId });
         rows.push({
-          userId: account.userId, sourceId, sourceSpaceId: null,
+          userId, sourceId, sourceSpaceId: null,
           externalId: message.externalId, conversationId: message.conversationId, sender: message.sender,
           recipients: message.recipients, subject: message.subject, content: message.content,
           sentAt: message.timestamp, metadata: message.metadata,
         });
       }
-      pageToken = page.nextPageToken;
-      if (pageToken) {
-        if (seenPageTokens.has(pageToken)) {
-          throw new AppError("Gmail pagination did not advance", 502, "GMAIL_REQUEST_FAILED", false);
-        }
-        seenPageTokens.add(pageToken);
-      }
-    } while (pageToken);
+    }
 
-    return await completeInitialSync({ userId, accountId, sourceId, runId: run.id, now, messagesFetched, rows });
+    let lastHistoryId: string | undefined;
+    if (startHistoryId) {
+      const historyIds = new Set<string>();
+      try {
+        for await (const page of gmailPages((pageToken) =>
+          listHistoryMessageIds({ accessToken, startHistoryId, pageToken }, fetchImpl))) {
+          page.messageIds.forEach((id) => historyIds.add(id));
+          messagesFetched = historyIds.size;
+          lastHistoryId = page.historyId;
+        }
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== "GMAIL_HISTORY_EXPIRED") {
+          throw error;
+        }
+        path = "fallback";
+        messagesFetched = 0;
+      }
+      if (path === "incremental") {
+        if (typeof lastHistoryId !== "string" || !lastHistoryId) {
+          throw new AppError("Gmail history cursor missing", 502, "GMAIL_REQUEST_FAILED", false);
+        }
+        const ids = [...historyIds];
+        for (let offset = 0; offset < ids.length; offset += pageSize) {
+          await stageMessages(ids.slice(offset, offset + pageSize));
+        }
+      }
+    }
+
+    if (path !== "incremental") {
+      lastHistoryId = await getProfileHistoryId({ accessToken }, fetchImpl);
+      const afterEpochSeconds = Math.floor(now.getTime() / 1000) -
+        loadEnv().SYNC_INITIAL_WINDOW_DAYS * secondsPerDay;
+      for await (const page of gmailPages((pageToken) =>
+        listMessageIds({ accessToken, afterEpochSeconds, pageToken, maxResults: pageSize }, fetchImpl))) {
+        messagesFetched += page.ids.length;
+        await stageMessages(page.ids);
+      }
+    }
+
+    const completed = await completeSync({
+      userId, accountId, sourceId, runId: run.id, messagesFetched, rows, previousCheckpoint,
+      checkpoint: {
+        connectedAccountId: accountId, lastHistoryId: lastHistoryId ?? null,
+        lastSuccessfulSyncAt: now,
+        initialSyncCompletedAt: path === "initial" ? now : (previousCheckpoint?.initialSyncCompletedAt ?? now),
+      },
+    });
+    return { run: completed, path };
   } catch (error) {
     // Unexpected errors can contain provider content or database write arguments.
     const safeError = error instanceof AppError
       ? error
-      : new AppError("Initial sync failed", 500, "SYNC_FAILED", false);
+      : new AppError("Gmail sync failed", 500, "SYNC_FAILED", false);
     await finishSyncRun({
       runId: run.id, status: "failed", finishedAt: new Date(),
       messagesFetched, messagesStored: 0, errorCode: safeError.code,
@@ -92,6 +129,24 @@ export async function runInitialSync(
     if (safeError.code === "GMAIL_UNAUTHORIZED") {
       await markSyncAccountError(userId, accountId);
     }
-    throw new SyncRunError(run.id, safeError);
+    throw new SyncRunError(run.id, path, safeError);
   }
+}
+
+async function* gmailPages<T extends { nextPageToken?: string }>(
+  listPage: (pageToken?: string) => Promise<T>,
+): AsyncGenerator<T> {
+  const seenPageTokens = new Set<string>();
+  let pageToken: string | undefined;
+  do {
+    const page = await listPage(pageToken);
+    yield page;
+    pageToken = page.nextPageToken;
+    if (pageToken) {
+      if (seenPageTokens.has(pageToken)) {
+        throw new AppError("Gmail pagination did not advance", 502, "GMAIL_REQUEST_FAILED", false);
+      }
+      seenPageTokens.add(pageToken);
+    }
+  } while (pageToken);
 }
