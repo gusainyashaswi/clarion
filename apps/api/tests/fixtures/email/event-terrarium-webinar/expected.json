@@ -1,0 +1,19 @@
+{
+  "sender": "event-terrarium-webinar@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Invitation to the terrarium webinar",
+  "content": "Join our terrarium webinar on August 9, 2038, at 18:00 UTC.\n\nSave a seat at https://example.net/terrarium.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-event-terrarium-webinar",
+  "externalId": "fixture-event-terrarium-webinar",
+  "attachments": [],
+  "urls": [
+    {
+      "url": "https://example.net/terrarium",
+      "host": "example.net",
+      "position": 76
+    }
+  ]
+}

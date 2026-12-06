@@ -1,0 +1,20 @@
+{
+  "sender": "opportunity-archive-internship@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Paid summer archive internship open",
+  "content": "Applications are open for a paid, six-week summer archive internship. Interns will inventory a practice collection and learn to write catalog entries.\nThe attached role description explains the training and working hours.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-opportunity-archive-internship",
+  "externalId": "fixture-opportunity-archive-internship",
+  "attachments": [
+    {
+      "filename": "role-description.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 42,
+      "attachmentId": "fixture-opportunity-archive-internship-attachment"
+    }
+  ],
+  "urls": []
+}

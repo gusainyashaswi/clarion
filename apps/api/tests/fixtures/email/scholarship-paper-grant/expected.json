@@ -1,0 +1,13 @@
+{
+  "sender": "scholarship-paper-grant@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Paper Arts tuition scholarship",
+  "content": "The Paper Arts tuition scholarship covers one term of study. First-year students enrolled at least half time are eligible. Submit the scholarship application by March 12, 2038.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-scholarship-paper-grant",
+  "externalId": "fixture-scholarship-paper-grant",
+  "attachments": [],
+  "urls": []
+}

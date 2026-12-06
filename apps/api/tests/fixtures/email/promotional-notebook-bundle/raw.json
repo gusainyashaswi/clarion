@@ -1,0 +1,26 @@
+{
+  "id": "fixture-promotional-notebook-bundle",
+  "threadId": "fixture-thread-promotional-notebook-bundle",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 164,
+      "data": "T3VyIG5ldyBub3RlYm9vayBidW5kbGUgcGFpcnMgdGhyZWUgZ3JpZCBwYWRzIHdpdGggYSBwZW4gc2xlZXZlLiBPcmRlciB0aGlzIG1vbnRoIGZvciBhIGNvbXBsaW1lbnRhcnkgc3BhcmUgcGFkLiBCcm93c2UgdGhlIGJ1bmRsZSBhdCBodHRwczovL2V4YW1wbGUub3JnL25vdGVib29rcy4"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "promotional-notebook-bundle@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Try the new notebook bundle"
+      }
+    ]
+  }
+}

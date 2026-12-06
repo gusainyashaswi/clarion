@@ -1,0 +1,13 @@
+{
+  "sender": "general-window-view@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "A small thing I noticed today",
+  "content": "The clouds looked like folded paper through the kitchen window this morning. It made me smile.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-general-window-view",
+  "externalId": "fixture-general-window-view",
+  "attachments": [],
+  "urls": []
+}

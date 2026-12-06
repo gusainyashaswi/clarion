@@ -1,0 +1,20 @@
+{
+  "sender": "action-required-inventory-return@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Sign and return the inventory acknowledgment",
+  "content": "Please sign the attached inventory acknowledgment and return the signed document by November 2, 2038. A reply with the signed copy attached is enough.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-action-required-inventory-return",
+  "externalId": "fixture-action-required-inventory-return",
+  "attachments": [
+    {
+      "filename": "inventory-acknowledgment.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 51,
+      "attachmentId": "fixture-action-required-inventory-return-attachment"
+    }
+  ],
+  "urls": []
+}

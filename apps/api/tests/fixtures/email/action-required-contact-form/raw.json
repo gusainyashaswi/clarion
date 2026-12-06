@@ -1,0 +1,26 @@
+{
+  "id": "fixture-action-required-contact-form",
+  "threadId": "fixture-thread-action-required-contact-form",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 121,
+      "data": "WW91ciBlbWVyZ2VuY3kgY29udGFjdCBmb3JtIGlzIGluY29tcGxldGUuIENvbXBsZXRlIGFuZCBzdWJtaXQgaXQgYnkgTWF5IDQsIDIwMzgsIHVzaW5nIGh0dHBzOi8vZXhhbXBsZS5vcmcvY29udGFjdC1mb3JtLg"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "action-required-contact-form@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Required emergency contact form"
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "fixture-event-kite-exhibit",
+  "threadId": "fixture-thread-event-kite-exhibit",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 153,
+      "data": "VGhlIHBhcGVyIGtpdGUgZXhoaWJpdCBvcGVucyBvbiBNYXkgMTgsIDIwMzgsIGF0IDE2OjAwIGluIHRoZSBOb3J0aCBBbGNvdmUgb2YgTGFudGVybiBUZXN0IEhhbGwuCkRyb3AgaW4gZm9yIHRoZSBvcGVuaW5nIGFuZCBhIHNob3J0IHRvdXIgb2YgdGhlIGRpc3BsYXku"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "event-kite-exhibit@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Kite exhibit opening"
+      }
+    ]
+  }
+}

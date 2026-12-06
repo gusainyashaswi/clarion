@@ -1,0 +1,42 @@
+{
+  "id": "fixture-action-required-inventory-return",
+  "threadId": "fixture-thread-action-required-inventory-return",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "multipart/mixed",
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "body": {
+          "size": 150,
+          "data": "UGxlYXNlIHNpZ24gdGhlIGF0dGFjaGVkIGludmVudG9yeSBhY2tub3dsZWRnbWVudCBhbmQgcmV0dXJuIHRoZSBzaWduZWQgZG9jdW1lbnQgYnkgTm92ZW1iZXIgMiwgMjAzOC4gQSByZXBseSB3aXRoIHRoZSBzaWduZWQgY29weSBhdHRhY2hlZCBpcyBlbm91Z2gu"
+        }
+      },
+      {
+        "mimeType": "application/pdf",
+        "filename": "inventory-acknowledgment.pdf",
+        "body": {
+          "size": 51,
+          "attachmentId": "fixture-action-required-inventory-return-attachment"
+        }
+      }
+    ],
+    "headers": [
+      {
+        "name": "From",
+        "value": "action-required-inventory-return@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Sign and return the inventory acknowledgment"
+      }
+    ]
+  }
+}

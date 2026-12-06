@@ -1,0 +1,26 @@
+{
+  "id": "fixture-scholarship-paper-grant",
+  "threadId": "fixture-thread-scholarship-paper-grant",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 176,
+      "data": "VGhlIFBhcGVyIEFydHMgdHVpdGlvbiBzY2hvbGFyc2hpcCBjb3ZlcnMgb25lIHRlcm0gb2Ygc3R1ZHkuIEZpcnN0LXllYXIgc3R1ZGVudHMgZW5yb2xsZWQgYXQgbGVhc3QgaGFsZiB0aW1lIGFyZSBlbGlnaWJsZS4gU3VibWl0IHRoZSBzY2hvbGFyc2hpcCBhcHBsaWNhdGlvbiBieSBNYXJjaCAxMiwgMjAzOC4"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "scholarship-paper-grant@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Paper Arts tuition scholarship"
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "fixture-opportunity-signal-hackathon",
+  "threadId": "fixture-thread-opportunity-signal-hackathon",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/plain",
+    "body": {
+      "size": 189,
+      "data": "V2UgYXJlIGFjY2VwdGluZyB0ZWFtIHByb3Bvc2FscyBmb3IgYSBoYWNrYXRob24gb24gbG93LWJhbmR3aWR0aCBwdWJsaWMgZGlzcGxheXMuIFNlbGVjdGVkIHRlYW1zIHJlY2VpdmUgcHJvdG90eXBlIHN1cHBsaWVzIGFuZCBtZW50b3JpbmcuIFNlbGVjdGlvbiBpcyBiYXNlZCBvbiBhIG9uZS1wYWdlIHByb2plY3QgcHJvcG9zYWwu"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "opportunity-signal-hackathon@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Open call for hackathon teams"
+      }
+    ]
+  }
+}

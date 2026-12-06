@@ -1,0 +1,26 @@
+{
+  "id": "fixture-update-water-interruption",
+  "threadId": "fixture-thread-update-water-interruption",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/html",
+    "body": {
+      "size": 153,
+      "data": "PHA-VGhlIHBsYW5uZWQgd2F0ZXIgaW50ZXJydXB0aW9uIGhhcyBtb3ZlZCBmcm9tIE9jdG9iZXIgMTAgdG8gT2N0b2JlciAxMiwgMjAzOC48L3A-PHA-VGhlIGFmZmVjdGVkIHdpbmcgYW5kIHRoZSAwOTowMCB0byAxMTowMCB3aW5kb3cgc3RheSB0aGUgc2FtZS48L3A-"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "update-water-interruption@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Revised water interruption schedule"
+      }
+    ]
+  }
+}

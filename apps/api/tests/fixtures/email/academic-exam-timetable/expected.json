@@ -1,0 +1,20 @@
+{
+  "sender": "academic-exam-timetable@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Term exam timetable",
+  "content": "The term exam timetable is final. The geometry exam begins at 09:00 on June 11, 2038, and the materials exam begins at 14:00 on June 13, 2038. The attached timetable lists rooms and permitted materials.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-academic-exam-timetable",
+  "externalId": "fixture-academic-exam-timetable",
+  "attachments": [
+    {
+      "filename": "exam-timetable.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 84,
+      "attachmentId": "fixture-academic-exam-timetable-attachment"
+    }
+  ],
+  "urls": []
+}

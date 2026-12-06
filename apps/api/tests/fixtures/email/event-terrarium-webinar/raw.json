@@ -1,0 +1,26 @@
+{
+  "id": "fixture-event-terrarium-webinar",
+  "threadId": "fixture-thread-event-terrarium-webinar",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/html",
+    "body": {
+      "size": 162,
+      "data": "PHA-Sm9pbiBvdXIgdGVycmFyaXVtIHdlYmluYXIgb24gQXVndXN0IDksIDIwMzgsIGF0IDE4OjAwIFVUQy48L3A-PHA-U2F2ZSBhIHNlYXQgYXQgPGEgaHJlZj0iaHR0cHM6Ly9leGFtcGxlLm5ldC90ZXJyYXJpdW0iPmh0dHBzOi8vZXhhbXBsZS5uZXQvdGVycmFyaXVtPC9hPi48L3A-"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "event-terrarium-webinar@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Invitation to the terrarium webinar"
+      }
+    ]
+  }
+}

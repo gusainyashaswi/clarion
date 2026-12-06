@@ -1,0 +1,13 @@
+{
+  "sender": "financial-fee-adjustment@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Fee adjustment posted",
+  "content": "The duplicate locker fee was reversed.\n\nYour revised statement shows a credit of 12 units and a balance due of zero.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-financial-fee-adjustment",
+  "externalId": "fixture-financial-fee-adjustment",
+  "attachments": [],
+  "urls": []
+}

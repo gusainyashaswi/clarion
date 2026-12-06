@@ -30,5 +30,77 @@
   "reply-chain": {
     "category": "general",
     "rationale": "The newest reply confirms an unspecified plan without requesting action or identifying an event."
+  },
+  "event-kite-exhibit": {
+    "category": "event",
+    "rationale": "The message invites readers to an exhibit opening at a specified time and place."
+  },
+  "event-terrarium-webinar": {
+    "category": "event",
+    "rationale": "The message invites the reader to a scheduled webinar and provides a registration link."
+  },
+  "opportunity-archive-internship": {
+    "category": "opportunity",
+    "rationale": "The main purpose is to advertise an open paid internship."
+  },
+  "opportunity-signal-hackathon": {
+    "category": "opportunity",
+    "rationale": "The message recruits teams to apply for a competitive hackathon project opportunity."
+  },
+  "scholarship-paper-grant": {
+    "category": "scholarship",
+    "rationale": "The message advertises a tuition scholarship and spells out who can apply and by when."
+  },
+  "scholarship-field-award": {
+    "category": "scholarship",
+    "rationale": "The message offers a scholarship to cover eligible students' field-study tuition."
+  },
+  "action-required-contact-form": {
+    "category": "action_required",
+    "rationale": "The recipient must submit a specified form by a deadline."
+  },
+  "action-required-inventory-return": {
+    "category": "action_required",
+    "rationale": "The email explicitly requires a signed document to be returned."
+  },
+  "update-water-interruption": {
+    "category": "important_update",
+    "rationale": "The main point is a change to an existing water interruption schedule."
+  },
+  "update-reading-room-reopened": {
+    "category": "important_update",
+    "rationale": "The bulletin reports a material change in reading room availability."
+  },
+  "academic-exam-timetable": {
+    "category": "academic",
+    "rationale": "The message communicates the schedule for term examinations."
+  },
+  "academic-reading-assignment": {
+    "category": "academic",
+    "rationale": "The message describes coursework and its learning objective."
+  },
+  "financial-invoice-storage": {
+    "category": "financial",
+    "rationale": "The message communicates an invoice balance and its payment due date."
+  },
+  "financial-fee-adjustment": {
+    "category": "financial",
+    "rationale": "The message records a change to charges and the resulting account credit."
+  },
+  "promotional-lamp-newsletter": {
+    "category": "promotional",
+    "rationale": "The newsletter promotes a desk lamp sale and directs readers to shop the offer."
+  },
+  "promotional-notebook-bundle": {
+    "category": "promotional",
+    "rationale": "The main purpose is to sell a notebook bundle with a limited-time bonus."
+  },
+  "general-window-view": {
+    "category": "general",
+    "rationale": "The sender casually shares a personal observation without an action or announcement."
+  },
+  "general-paper-crane-note": {
+    "category": "general",
+    "rationale": "The message shares an informal personal reflection without requesting anything."
   }
 }

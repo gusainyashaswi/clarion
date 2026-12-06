@@ -1,0 +1,42 @@
+{
+  "id": "fixture-opportunity-archive-internship",
+  "threadId": "fixture-thread-opportunity-archive-internship",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "multipart/mixed",
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "body": {
+          "size": 221,
+          "data": "QXBwbGljYXRpb25zIGFyZSBvcGVuIGZvciBhIHBhaWQsIHNpeC13ZWVrIHN1bW1lciBhcmNoaXZlIGludGVybnNoaXAuIEludGVybnMgd2lsbCBpbnZlbnRvcnkgYSBwcmFjdGljZSBjb2xsZWN0aW9uIGFuZCBsZWFybiB0byB3cml0ZSBjYXRhbG9nIGVudHJpZXMuClRoZSBhdHRhY2hlZCByb2xlIGRlc2NyaXB0aW9uIGV4cGxhaW5zIHRoZSB0cmFpbmluZyBhbmQgd29ya2luZyBob3Vycy4"
+        }
+      },
+      {
+        "mimeType": "application/pdf",
+        "filename": "role-description.pdf",
+        "body": {
+          "size": 42,
+          "attachmentId": "fixture-opportunity-archive-internship-attachment"
+        }
+      }
+    ],
+    "headers": [
+      {
+        "name": "From",
+        "value": "opportunity-archive-internship@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Paid summer archive internship open"
+      }
+    ]
+  }
+}

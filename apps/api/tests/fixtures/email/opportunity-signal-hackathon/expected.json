@@ -1,0 +1,13 @@
+{
+  "sender": "opportunity-signal-hackathon@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Open call for hackathon teams",
+  "content": "We are accepting team proposals for a hackathon on low-bandwidth public displays. Selected teams receive prototype supplies and mentoring. Selection is based on a one-page project proposal.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-opportunity-signal-hackathon",
+  "externalId": "fixture-opportunity-signal-hackathon",
+  "attachments": [],
+  "urls": []
+}

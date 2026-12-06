@@ -1,0 +1,19 @@
+{
+  "sender": "promotional-lamp-newsletter@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Newsletter special on desk lamps",
+  "content": "This month's newsletter special is 30 percent off desk lamps.\n\nShop the offer at https://example.com/lamps.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-promotional-lamp-newsletter",
+  "externalId": "fixture-promotional-lamp-newsletter",
+  "attachments": [],
+  "urls": [
+    {
+      "url": "https://example.com/lamps",
+      "host": "example.com",
+      "position": 81
+    }
+  ]
+}

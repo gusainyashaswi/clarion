@@ -1,0 +1,42 @@
+{
+  "id": "fixture-academic-exam-timetable",
+  "threadId": "fixture-thread-academic-exam-timetable",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "multipart/mixed",
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "body": {
+          "size": 202,
+          "data": "VGhlIHRlcm0gZXhhbSB0aW1ldGFibGUgaXMgZmluYWwuIFRoZSBnZW9tZXRyeSBleGFtIGJlZ2lucyBhdCAwOTowMCBvbiBKdW5lIDExLCAyMDM4LCBhbmQgdGhlIG1hdGVyaWFscyBleGFtIGJlZ2lucyBhdCAxNDowMCBvbiBKdW5lIDEzLCAyMDM4LiBUaGUgYXR0YWNoZWQgdGltZXRhYmxlIGxpc3RzIHJvb21zIGFuZCBwZXJtaXR0ZWQgbWF0ZXJpYWxzLg"
+        }
+      },
+      {
+        "mimeType": "application/pdf",
+        "filename": "exam-timetable.pdf",
+        "body": {
+          "size": 84,
+          "attachmentId": "fixture-academic-exam-timetable-attachment"
+        }
+      }
+    ],
+    "headers": [
+      {
+        "name": "From",
+        "value": "academic-exam-timetable@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Term exam timetable"
+      }
+    ]
+  }
+}

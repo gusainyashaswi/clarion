@@ -1,0 +1,26 @@
+{
+  "id": "fixture-promotional-lamp-newsletter",
+  "threadId": "fixture-thread-promotional-lamp-newsletter",
+  "internalDate": "1767225600000",
+  "payload": {
+    "mimeType": "text/html",
+    "body": {
+      "size": 161,
+      "data": "PGgyPlRoaXMgbW9udGgncyBuZXdzbGV0dGVyIHNwZWNpYWwgaXMgMzAgcGVyY2VudCBvZmYgZGVzayBsYW1wcy48L2gyPjxwPlNob3AgdGhlIG9mZmVyIGF0IDxhIGhyZWY9Imh0dHBzOi8vZXhhbXBsZS5jb20vbGFtcHMiPmh0dHBzOi8vZXhhbXBsZS5jb20vbGFtcHM8L2E-LjwvcD4"
+    },
+    "headers": [
+      {
+        "name": "From",
+        "value": "promotional-lamp-newsletter@example.org"
+      },
+      {
+        "name": "To",
+        "value": "reader@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Newsletter special on desk lamps"
+      }
+    ]
+  }
+}

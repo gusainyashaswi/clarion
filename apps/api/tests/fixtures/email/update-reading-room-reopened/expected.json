@@ -1,0 +1,13 @@
+{
+  "sender": "update-reading-room-reopened@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Reading room access restored",
+  "content": "The reading room has reopened after the ventilation outage. Normal access hours resume immediately.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-update-reading-room-reopened",
+  "externalId": "fixture-update-reading-room-reopened",
+  "attachments": [],
+  "urls": []
+}

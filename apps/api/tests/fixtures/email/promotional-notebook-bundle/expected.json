@@ -1,0 +1,19 @@
+{
+  "sender": "promotional-notebook-bundle@example.org",
+  "recipients": [
+    "reader@example.com"
+  ],
+  "subject": "Try the new notebook bundle",
+  "content": "Our new notebook bundle pairs three grid pads with a pen sleeve. Order this month for a complimentary spare pad. Browse the bundle at https://example.org/notebooks.",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "conversationId": "fixture-thread-promotional-notebook-bundle",
+  "externalId": "fixture-promotional-notebook-bundle",
+  "attachments": [],
+  "urls": [
+    {
+      "url": "https://example.org/notebooks",
+      "host": "example.org",
+      "position": 134
+    }
+  ]
+}
