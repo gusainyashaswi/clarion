@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { AppError } from "../../errors/app-error.js";
+import { convertExtractionTimes } from "../extraction/extraction-time.js";
 import {
-  ownsRecord, readUpcomingEvents, readUpcomingOpportunities, sourceOf, updateRecordReview,
+  applyRecordCorrections, changeRecordCorrection, ownsRecord, readRecordCorrections,
+  readUpcomingEvents, readUpcomingOpportunities, sourceOf, updateRecordReview,
 } from "./records.repository.js";
 
 const listQuery = z.object({
@@ -40,10 +42,103 @@ export async function applyReviewAction(userId: string, params: unknown, body: u
   const { action } = reviewBody.parse(body);
   const record = await updateRecordReview(userId, kind, id, action);
   if (record) {
-    return record;
+    return applyRecordCorrections({ userId, kind, id }, record);
   }
   if (!await ownsRecord(userId, kind, id)) {
     throw recordNotFound();
   }
   throw new AppError("Review action is only applicable to flagged duplicates", 409, "REVIEW_NOT_APPLICABLE", true);
+}
+
+const correctionSchemas = {
+  name: z.string().trim().min(1).max(300),
+  organizer: z.string().trim().max(300).nullable(),
+  location: z.string().trim().nullable(),
+  registrationUrl: z.url({ protocol: /^https?$/ }).refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password && !/^https?:\/\/[^/?#]*@/i.test(value.trim());
+  }, "URL must not contain credentials").transform((value) => new URL(value).href).nullable(),
+  applicationDeadlineDate: z.iso.date().nullable(),
+};
+
+const localTimestamp = z.iso.datetime({ local: true, precision: -1 }).regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+const timestamp = z.union([
+  z.iso.datetime({ offset: true }), z.iso.datetime({ offset: true, precision: -1 }), localTimestamp,
+]).transform((value, context) => {
+  if (!localTimestamp.safeParse(value).success) {
+    return new Date(value).toISOString();
+  }
+  try {
+    // Local corrections use the extraction converter and its default display zone.
+    return convertExtractionTimes({
+      name: "", organizer: null, registrationUrl: null, timezoneName: null,
+      applicationDeadlineLocal: value, applicationDeadlineDate: null,
+    }).applicationDeadline!.toISOString();
+  } catch {
+    context.addIssue({ code: "custom", message: "Invalid local timestamp" });
+    return z.NEVER;
+  }
+});
+
+const eventCorrectionFields = {
+  name: correctionSchemas.name,
+  organizer: correctionSchemas.organizer,
+  startsAt: timestamp,
+  endsAt: timestamp.nullable(),
+  location: correctionSchemas.location,
+  registrationDeadline: timestamp.nullable(),
+  registrationUrl: correctionSchemas.registrationUrl,
+};
+const opportunityCorrectionFields = {
+  name: correctionSchemas.name,
+  organizer: correctionSchemas.organizer,
+  applicationDeadline: timestamp.nullable(),
+  applicationDeadlineDate: correctionSchemas.applicationDeadlineDate,
+  registrationUrl: correctionSchemas.registrationUrl,
+};
+const correctionBody = z.strictObject({ field: z.string(), value: z.string().nullable() });
+
+function parseCorrectionField(kind: "event" | "opportunity", field: unknown) {
+  return kind === "event"
+    ? z.keyof(z.object(eventCorrectionFields)).parse(field)
+    : z.keyof(z.object(opportunityCorrectionFields)).parse(field);
+}
+
+export async function getRecordCorrections(userId: string, params: unknown) {
+  const scope = { userId, ...recordParams.parse(params) };
+  const corrections = await readRecordCorrections(scope);
+  if (!corrections) {
+    throw recordNotFound();
+  }
+  return corrections;
+}
+
+export async function saveRecordCorrection(userId: string, params: unknown, body: unknown) {
+  const scope = { userId, ...recordParams.parse(params) };
+  const input = correctionBody.parse(body);
+  const field = parseCorrectionField(scope.kind, input.field);
+  const schemas = { ...eventCorrectionFields, ...opportunityCorrectionFields };
+  const value = schemas[field].parse(input.value);
+  const competingField = field === "applicationDeadline" ? "applicationDeadlineDate"
+    : field === "applicationDeadlineDate" ? "applicationDeadline" : undefined;
+  const result = await changeRecordCorrection(scope, {
+    action: "save", field, value, competingField: value === null ? undefined : competingField,
+  });
+  if (result.status !== "updated") {
+    throw recordNotFound();
+  }
+  return result.record;
+}
+
+export async function revertRecordCorrection(userId: string, params: unknown) {
+  const scope = { userId, ...recordParams.parse(params) };
+  const field = parseCorrectionField(scope.kind, z.object({ field: z.string() }).parse(params).field);
+  const result = await changeRecordCorrection(scope, { action: "revert", field });
+  if (result.status === "not_found") {
+    throw recordNotFound();
+  }
+  if (result.status === "no_correction") {
+    throw new AppError("No active correction for this field", 409, "CORRECTION_NOT_FOUND", true);
+  }
+  return result.record;
 }

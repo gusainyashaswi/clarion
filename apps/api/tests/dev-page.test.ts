@@ -75,3 +75,11 @@ test("shows one records panel with an unchecked duplicate filter", async () => {
   expect(body).toContain('const displayZone = "Asia/Kolkata"');
   expect(body).not.toContain("innerHTML");
 });
+
+test("provides inline record correction controls without injecting response HTML", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).toContain('toggle.textContent = "Correct"');
+  expect(body).toContain('save.textContent = "Save"');
+  expect(body).toContain('revert.textContent = "Revert"');
+  expect(body).not.toContain("innerHTML");
+});

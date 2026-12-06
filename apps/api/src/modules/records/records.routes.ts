@@ -3,7 +3,8 @@ import { ZodError } from "zod";
 import { AppError } from "../../errors/app-error.js";
 import { requireSession } from "../auth/require-session.js";
 import {
-  applyReviewAction, getRecordSource, listUpcomingEvents, listUpcomingOpportunities,
+  applyReviewAction, getRecordCorrections, getRecordSource, listUpcomingEvents, listUpcomingOpportunities,
+  revertRecordCorrection, saveRecordCorrection,
 } from "./records.service.js";
 
 export const recordsRouter: Router = Router();
@@ -23,6 +24,18 @@ recordsRouter.get("/:kind/:id/source", async (request, response) => {
 
 recordsRouter.post("/:kind/:id/review", async (request, response) => {
   response.json({ record: await applyReviewAction(response.locals.user.id, request.params, request.body) });
+});
+
+recordsRouter.post("/:kind/:id/corrections", async (request, response) => {
+  response.json({ record: await saveRecordCorrection(response.locals.user.id, request.params, request.body) });
+});
+
+recordsRouter.get("/:kind/:id/corrections", async (request, response) => {
+  response.json({ corrections: await getRecordCorrections(response.locals.user.id, request.params) });
+});
+
+recordsRouter.post("/:kind/:id/corrections/:field/revert", async (request, response) => {
+  response.json({ record: await revertRecordCorrection(response.locals.user.id, request.params) });
 });
 
 const protectRecordErrors: ErrorRequestHandler = (error: unknown, _request, _response, next) => {

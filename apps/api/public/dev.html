@@ -41,6 +41,9 @@
       gap: .75rem;
     }
 
+    #records form[hidden] { display: none; }
+    #records form { margin: .5rem 0; }
+
     label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
 
     input, button, .button {
@@ -247,6 +250,90 @@
       }
     }
 
+    const correctionFields = {
+      event: {
+        name: "Name", organizer: "Organizer", startsAt: "Start time", endsAt: "End time",
+        location: "Location", registrationDeadline: "Registration deadline", registrationUrl: "Registration link",
+      },
+      opportunity: {
+        name: "Name", organizer: "Organizer", applicationDeadline: "Deadline time",
+        applicationDeadlineDate: "Deadline date", registrationUrl: "Registration link",
+      },
+    };
+
+    function addCorrectionControl(item, record, kind) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "secondary";
+      toggle.textContent = "Correct";
+      toggle.setAttribute("aria-expanded", "false");
+
+      const form = document.createElement("form");
+      form.hidden = true;
+      const fieldLabel = document.createElement("label");
+      fieldLabel.textContent = "Field";
+      const field = document.createElement("select");
+      for (const [key, title] of Object.entries(correctionFields[kind])) {
+        const option = document.createElement("option");
+        option.value = key;
+        option.textContent = title;
+        field.append(option);
+      }
+      fieldLabel.append(field);
+
+      const valueLabel = document.createElement("label");
+      valueLabel.textContent = "Value";
+      const value = document.createElement("input");
+      value.type = "text";
+      valueLabel.append(value);
+      function updateValue() {
+        value.value = record[field.value] ?? "";
+        value.required = field.value === "name" || field.value === "startsAt";
+        if (field.value === "applicationDeadlineDate") {
+          value.placeholder = "YYYY-MM-DD";
+        } else if (["startsAt", "endsAt", "registrationDeadline", "applicationDeadline"].includes(field.value)) {
+          value.placeholder = "YYYY-MM-DDTHH:mm (Asia/Kolkata)";
+        } else {
+          value.placeholder = value.required ? "" : "Leave blank to clear";
+        }
+      }
+      field.addEventListener("change", updateValue);
+      updateValue();
+
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.textContent = "Save";
+      const revert = document.createElement("button");
+      revert.type = "button";
+      revert.className = "secondary";
+      revert.textContent = "Revert";
+      const path = `/api/v1/records/${kind}/${encodeURIComponent(record.id)}/corrections`;
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        await runAction(save, path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ field: field.value, value: value.value.trim() === "" ? null : value.value }),
+        }, "Correction saved", false);
+        await refreshRecords();
+      });
+      revert.addEventListener("click", async () => {
+        await runAction(revert, `${path}/${encodeURIComponent(field.value)}/revert`, {
+          method: "POST",
+        }, "Correction reverted", false);
+        await refreshRecords();
+      });
+      toggle.addEventListener("click", () => {
+        form.hidden = !form.hidden;
+        toggle.setAttribute("aria-expanded", String(!form.hidden));
+        if (!form.hidden) {
+          field.focus();
+        }
+      });
+      form.append(fieldLabel, valueLabel, save, revert);
+      item.append(" ", toggle, form);
+    }
+
     function renderRecords(records, kind, list) {
       for (const record of records) {
         const item = document.createElement("li");
@@ -269,6 +356,7 @@
           });
           item.append(" ", button);
         }
+        addCorrectionControl(item, record, kind);
         list.append(item);
       }
     }
