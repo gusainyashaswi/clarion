@@ -6,7 +6,7 @@
 | 1 | Database | Complete | 2026-12-06 |
 | 2 | Authentication | Complete | 2026-12-06 |
 | 3 | Gmail integration | Complete | 2026-12-06 |
-| 4 | Message processing | Not started | |
+| 4 | Message processing | Complete | 2026-12-06 |
 | 5 | AI intelligence | Not started | |
 | 6 | Information management | Not started | |
 | 7 | Search | Not started | |
@@ -112,6 +112,42 @@ and recorded `lastHistoryId`. Its `lastSuccessfulSyncAt` was
 The message repository now verifies source ownership before inserting a batch.
 The ownership test confirms that a mismatched row rejects the entire batch.
 
+## Stage 4 · Message processing
+
+| Task | Scope | Merge commit | Status |
+| --- | --- | --- | --- |
+| 4.1 | Add processing state and a development summary | `80f49ba` | Complete |
+| 4.2 | Extract and store message URLs | `6a59a93` | Complete |
+| 4.3 | Persist attachment metadata | `3113ab1` | Complete |
+| 4.4 | Add processing transitions and resumable reprocessing | `d13cf39` | Complete |
+| 4.5 | Add the parsing fixture corpus | `cd8f13d` | Complete |
+
+Task 4.1 added processing status, a processed timestamp, and a normalizer
+version. The 136 existing messages were pending at processing version 0 before
+Task 4.4 reprocessed them.
+
+Task 4.2 extracts URLs and removes trackers from stored link records. Message
+content preserves visible text as sent. Task 4.3 stores attachment metadata
+for new messages without downloading attachment data.
+
+Task 4.4 marks new sync messages processed in the same transaction as their
+URLs and checkpoint. Its resumable script processed all 136 existing messages
+and produced 488 URL rows. The second run reported
+`scanned 0, processed 0, failed 0`.
+
+Task 4.5 added eight documented synthetic fixtures. The newsletter exposed an
+incorrect expectation. Its expected visible text and URL offsets were
+corrected, and the test now compares content exactly with the expectation in
+place of banning tracking text in content. Cleaned URL records are checked
+separately.
+
+| Local state at closeout | Count |
+| --- | ---: |
+| Messages processed at version 1 | 136 |
+| URL rows | 488 |
+| Attachment rows | 0 |
+| URL ownership mismatches | 0 |
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
@@ -121,6 +157,8 @@ The ownership test confirms that a mismatched row rejects the entire batch.
 - Developer-run live Google disconnect and reconnect are not yet confirmed. Automated revocation and reconnect checks use mocked Google responses.
 - The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
 - One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
-- Task 3.3 drops attachment metadata before persistence. Storing it is deferred.
+- ISO-8859-1 and other non-UTF-8 bodies are decoded incorrectly. The charset fixture documents the limitation. A later stage will add charset-aware decoding.
+- Stored content keeps visible tracking-looking text by design. Content redaction is deferred and would require a normalizer version bump and reprocessing.
+- Attachment metadata is stored for new messages from Task 4.3 onward. Earlier messages have no attachment rows. Backfilling is deferred unless a later stage needs it.
 - Gmail sync stores added messages. Deletions and label changes are out of scope.
-- Stage 3 covers manual sync. Scheduled sync is deferred to Stage 9.
+- Scheduled processing and sync are deferred to Stage 9.
