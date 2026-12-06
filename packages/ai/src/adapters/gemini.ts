@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CATEGORIES } from "../categories.js";
-import { buildPrompt, type Classifier } from "../classifier.js";
+import { buildPrompt, type Classifier, type OnParsedModelOutput } from "../classifier.js";
 import { ClassifierError } from "../errors.js";
 import { parseModelText, requestJson } from "./request.js";
 
@@ -12,6 +12,7 @@ const envelope = z.object({
 
 export function createGeminiClassifier(
   { apiKey, model }: { apiKey: string; model: string }, fetchImpl: typeof fetch = globalThis.fetch,
+  onParsed?: OnParsedModelOutput,
 ): Classifier {
   const modelId = model.replace(/^models\//, "");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(modelId)) {
@@ -36,7 +37,7 @@ export function createGeminiClassifier(
         },
       }, fetchImpl, { "x-goog-api-key": apiKey });
       const parts = envelope.safeParse(data).data?.candidates[0]?.content.parts;
-      return parseModelText(parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join(""));
+      return parseModelText(parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join(""), onParsed);
     },
   };
 }

@@ -116,3 +116,18 @@ test.each([
   await classifier.classify(input);
   expect(JSON.parse(String(transport.mock.calls[0][1]?.body))).toMatchObject({ think });
 });
+
+test.each(["local", "gemini"] as const)("observes %s parsed model fields before validation", async (AI_PROVIDER) => {
+  const raw = { category: "general", confidence: "0.5" };
+  const text = JSON.stringify(raw);
+  const body = AI_PROVIDER === "local"
+    ? { response: text }
+    : { candidates: [{ content: { parts: [{ text }] } }] };
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json(body));
+  const onParsed = vi.fn();
+  const classifier = createClassifier({
+    AI_PROVIDER, OLLAMA_BASE_URL: local.baseUrl, OLLAMA_MODEL: local.model, GEMINI_MODEL: model, GEMINI_API_KEY: apiKey,
+  }, transport, onParsed);
+  await expect(classifier.classify(input)).rejects.toMatchObject({ code: "AI_INVALID_OUTPUT" });
+  expect(onParsed).toHaveBeenCalledExactlyOnceWith(raw);
+});
