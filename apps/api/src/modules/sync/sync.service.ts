@@ -113,7 +113,7 @@ export async function runSync(
       checkpoint: {
         connectedAccountId: accountId, lastHistoryId: lastHistoryId ?? null,
         lastSuccessfulSyncAt: now,
-        initialSyncCompletedAt: path === "initial" ? now : (previousCheckpoint?.initialSyncCompletedAt ?? now),
+        initialSyncCompletedAt: previousCheckpoint?.initialSyncCompletedAt ?? now,
       },
     });
     return { run: completed, path };
