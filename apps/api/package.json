@@ -5,6 +5,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
+    "reprocess:messages": "node --env-file-if-exists=../../.env dist/scripts/reprocess-messages.js",
     "test": "vitest run"
   },
   "main": "dist/index.js",

@@ -1,3 +1,5 @@
+export const PROCESSING_VERSION = 1;
+
 export interface ExtractedUrl {
   url: string;
   host: string;

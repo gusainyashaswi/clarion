@@ -1,7 +1,7 @@
 import type { NormalizedMessage } from "@clarion/shared";
 import { AppError } from "../../errors/app-error.js";
 import { insertAttachmentsForMessages, insertMessageUrls } from "../messages/messages.repository.js";
-import type { ExtractedUrl } from "../messages/url-extract.js";
+import { PROCESSING_VERSION, type ExtractedUrl } from "../messages/url-extract.js";
 
 type Client = typeof import("@clarion/database").prisma;
 type SyncStore = Pick<Client, "message" | "syncRun" | "syncCheckpoint" | "$queryRaw">;
@@ -72,7 +72,9 @@ export async function insertMessagesIfAbsent(rows: SyncMessageRow[], store?: Syn
   return (await insertNewMessages(rows, store)).length;
 }
 
-async function insertNewMessages(rows: SyncMessageRow[], store: SyncStore) {
+async function insertNewMessages(rows: (SyncMessageRow & {
+  processingStatus?: "processed"; processedAt?: Date; processingVersion?: number;
+})[], store: SyncStore) {
   if (!rows.length) {
     return [];
   }
@@ -134,7 +136,10 @@ export async function completeSync(input: {
     rows, urlsByExternalId, attachmentsByExternalId,
   } = input;
   return prisma.$transaction(async (transaction) => {
-    const inserted = await insertNewMessages(rows, transaction);
+    const inserted = await insertNewMessages(rows.map((row) => ({
+      ...row, processingStatus: "processed", processedAt: checkpoint.lastSuccessfulSyncAt,
+      processingVersion: PROCESSING_VERSION,
+    })), transaction);
     await insertMessageUrls(inserted.flatMap(({ id, externalId, userId }) =>
       (urlsByExternalId.get(externalId) ?? []).map((url) => ({ ...url, messageId: id, userId }))), transaction);
     await insertAttachmentsForMessages(inserted.flatMap(({ id, externalId, userId }) =>
