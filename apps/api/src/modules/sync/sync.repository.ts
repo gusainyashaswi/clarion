@@ -1,6 +1,6 @@
 import type { NormalizedMessage } from "@clarion/shared";
 import { AppError } from "../../errors/app-error.js";
-import { insertMessageUrls } from "../messages/messages.repository.js";
+import { insertAttachmentsForMessages, insertMessageUrls } from "../messages/messages.repository.js";
 import type { ExtractedUrl } from "../messages/url-extract.js";
 
 type Client = typeof import("@clarion/database").prisma;
@@ -124,14 +124,23 @@ export async function completeSync(input: {
   userId: string; accountId: string; sourceId: string; runId: string;
   previousCheckpoint: Awaited<ReturnType<typeof readCheckpoint>>;
   checkpoint: SyncCheckpoint; messagesFetched: number;
-  rows: SyncMessageRow[]; urlsByExternalId: ReadonlyMap<string, ExtractedUrl[]>;
+  rows: SyncMessageRow[];
+  urlsByExternalId: ReadonlyMap<string, ExtractedUrl[]>;
+  attachmentsByExternalId: ReadonlyMap<string, NormalizedMessage["attachments"]>;
 }) {
   const { prisma } = await import("@clarion/database");
-  const { userId, accountId, sourceId, runId, previousCheckpoint, checkpoint, messagesFetched, rows, urlsByExternalId } = input;
+  const {
+    userId, accountId, sourceId, runId, previousCheckpoint, checkpoint, messagesFetched,
+    rows, urlsByExternalId, attachmentsByExternalId,
+  } = input;
   return prisma.$transaction(async (transaction) => {
     const inserted = await insertNewMessages(rows, transaction);
     await insertMessageUrls(inserted.flatMap(({ id, externalId, userId }) =>
       (urlsByExternalId.get(externalId) ?? []).map((url) => ({ ...url, messageId: id, userId }))), transaction);
+    await insertAttachmentsForMessages(inserted.flatMap(({ id, externalId, userId }) =>
+      (attachmentsByExternalId.get(externalId) ?? []).map(({ attachmentId, ...metadata }) => ({
+        ...metadata, externalAttachmentId: attachmentId, messageId: id, userId,
+      }))), transaction);
     // Serialize checkpoint publication and recheck the account after provider I/O.
     const accounts = await transaction.$queryRaw<{ id: string }[]>`
       SELECT id FROM connected_accounts
