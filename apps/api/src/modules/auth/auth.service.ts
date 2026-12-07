@@ -58,7 +58,6 @@ export async function logoutSession(token: string, now: Date): Promise<void> {
   }
 }
 
-export async function getCurrentUser(token: string, now: Date) {
-  const session = await findActiveSessionByTokenHash(hashSessionToken(token), now);
-  return session?.user ?? null;
+export function getCurrentSession(token: string, now: Date) {
+  return findActiveSessionByTokenHash(hashSessionToken(token), now);
 }
