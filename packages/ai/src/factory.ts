@@ -1,5 +1,6 @@
-import { createGeminiClassifier, createGeminiExtractor } from "./adapters/gemini.js";
+import { createGeminiAnswerer, createGeminiClassifier, createGeminiExtractor } from "./adapters/gemini.js";
 import { createOllamaClassifier, createOllamaExtractor } from "./adapters/ollama.js";
+import type { Answerer } from "./answerer.js";
 import type { Classifier, OnParsedModelOutput } from "./classifier.js";
 import type { Extractor } from "./extractor.js";
 import { ClassifierError } from "./errors.js";
@@ -37,4 +38,13 @@ export function createClassifier(
 export function createExtractor(config: ClassifierConfig, fetchImpl: typeof fetch = globalThis.fetch): Extractor {
   const { name, options } = providerOptions(config);
   return name === "local" ? createOllamaExtractor(options, fetchImpl) : createGeminiExtractor(options, fetchImpl);
+}
+
+
+export function createAnswerer(config: ClassifierConfig, fetchImpl: typeof fetch = globalThis.fetch): Answerer {
+  const { name, options } = providerOptions(config);
+  if (name !== "gemini") {
+    throw new ClassifierError("AI_NOT_CONFIGURED");
+  }
+  return createGeminiAnswerer(options, fetchImpl);
 }

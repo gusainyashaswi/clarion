@@ -1,6 +1,7 @@
 import { stderr } from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { buildAnswerPrompt, parseAnswer, type Answerer } from "../answerer.js";
 import { CATEGORIES } from "../categories.js";
 import { buildPrompt, type Classifier, type OnParsedModelOutput } from "../classifier.js";
 import { ClassifierError } from "../errors.js";
@@ -146,6 +147,18 @@ export function createGeminiExtractor(options: GeminiOptions, fetchImpl: typeof 
     async extract(input) {
       const raw = decodeModelText(await generate(buildExtractionPrompt(input)));
       return parseExtraction(raw, input.kind, input.knownUrls);
+    },
+  };
+}
+
+
+export function createGeminiAnswerer(options: GeminiOptions, fetchImpl: typeof fetch = globalThis.fetch): Answerer {
+  const generate = createGeminiGenerate(options, fetchImpl);
+  return {
+    name: "gemini",
+    async answer(input) {
+      const raw = decodeModelText(await generate(buildAnswerPrompt(input)));
+      return parseAnswer(raw, new Set(input.items.map(({ id }) => id)));
     },
   };
 }
