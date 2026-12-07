@@ -31,13 +31,17 @@ const stopWords = new Set([
   "when", "where", "which", "who", "will", "with", "would", "you", "your",
 ]);
 
-function normalizeQuestion(question: string): string {
+export function normalizeQuestion(question: string): string {
   return question.toLowerCase()
     .replace(/(?:\b[a-z][a-z\d+.-]*:\/\/|\bwww\.)[^\s<>]+/gu, " ")
     .replace(/(?:mailto:)?[^\s<>()\[\]{},;:"@]+@[^\s<>()\[\]{},;:"@]+/gu, " ")
     .replace(/\b(?:[a-z\d-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>]*)?(?![\w-])/gu, " ")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
+}
+
+export function isQuestionStopWord(word: string): boolean {
+  return stopWords.has(word);
 }
 
 export function routeQuestion(question: string): RouteDecision {
@@ -83,7 +87,7 @@ export function routeQuestion(question: string): RouteDecision {
       : opportunity || scholarship ? "KEYWORD_OPPORTUNITY" : "KEYWORD_CATEGORY";
     return { kind: "routed", needs, categories, timeScope, reason };
   }
-  if (normalized.split(" ").some((word) => word.length >= 3 && !stopWords.has(word))) {
+  if (normalized.split(" ").some((word) => word.length >= 3 && !isQuestionStopWord(word))) {
     return { kind: "routed", needs: ["messages"], categories: [], timeScope: "any", reason: "KEYWORD_MESSAGE" };
   }
   return { kind: "unclear", reason: "NO_MATCH" };

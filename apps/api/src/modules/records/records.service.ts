@@ -3,7 +3,7 @@ import { AppError } from "../../errors/app-error.js";
 import { convertExtractionTimes } from "../extraction/extraction-time.js";
 import {
   applyRecordCorrections, changeRecordCorrection, ownsRecord, readRecordCorrections,
-  readUpcomingEvents, readUpcomingOpportunities, sourceOf, updateRecordReview,
+  readEvents, readOpportunities, sourceOf, updateRecordReview, type RecordListOptions,
 } from "./records.repository.js";
 
 const listQuery = z.object({
@@ -17,15 +17,29 @@ function recordNotFound() {
   return new AppError("Record not found", 404, "RECORD_NOT_FOUND", true);
 }
 
-export function listUpcomingEvents(userId: string, query: unknown) {
-  return readUpcomingEvents({ ...listQuery.parse(query), userId, now: new Date() });
+export function listEvents(userId: string, options: RecordListOptions) {
+  return readEvents({ ...options, userId, now: new Date() });
 }
 
-export async function listUpcomingOpportunities(userId: string, query: unknown) {
-  const rows = await readUpcomingOpportunities({ ...listQuery.parse(query), userId, now: new Date() });
-  return rows.map(({ applicationDeadline, applicationDeadlineDate, ...record }) => applicationDeadline
-    ? { ...record, deadlineKind: "timestamp" as const, applicationDeadline }
-    : { ...record, deadlineKind: "date" as const, applicationDeadlineDate: applicationDeadlineDate?.toISOString().slice(0, 10) });
+export function listUpcomingEvents(userId: string, query: unknown) {
+  return listEvents(userId, { ...listQuery.parse(query), timeScope: "upcoming" });
+}
+
+export async function listOpportunities(userId: string, options: RecordListOptions) {
+  const rows = await readOpportunities({ ...options, userId, now: new Date() });
+  return rows.map(({ applicationDeadline, applicationDeadlineDate, ...record }) => {
+    if (applicationDeadline) {
+      return { ...record, deadlineKind: "timestamp" as const, applicationDeadline };
+    }
+    if (applicationDeadlineDate) {
+      return { ...record, deadlineKind: "date" as const, applicationDeadlineDate: applicationDeadlineDate.toISOString().slice(0, 10) };
+    }
+    return { ...record, deadlineKind: null };
+  });
+}
+
+export function listUpcomingOpportunities(userId: string, query: unknown) {
+  return listOpportunities(userId, { ...listQuery.parse(query), timeScope: "upcoming" });
 }
 
 export async function getRecordSource(userId: string, params: unknown) {
