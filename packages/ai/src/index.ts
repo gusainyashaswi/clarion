@@ -5,3 +5,4 @@ export * from "./adapters/gemini.js";
 export * from "./adapters/ollama.js";
 export * from "./factory.js";
 export * from "./extractor.js";
+export * from "./answerer.js";
