@@ -209,6 +209,49 @@ One active opportunity name correction replaces the letter-spaced Learner
 Creator Program name. Two earlier opportunity name corrections were reverted
 during testing and remain in history. No event corrections are stored.
 
+## Stage 7 · Search
+
+**Complete · 2026-12-07** · 393 tests passed, 0 skipped.
+
+| Completed task | Merge commit |
+| --- | --- |
+| 7.1 · Full-text index and owner-scoped message search | `65fc926` |
+| 7.2 · Structured search filters | `0d1bd5f` |
+| 7.3 · Search endpoint with plain-text excerpts | `3b09e57` |
+
+Task 6.1.2 was diagnosis-only. The developer judged the opportunity
+validator correct, and Task 6.1.3 resolved the deadline handling. Task 6.1.2
+was completed without a code change or merge.
+
+PostgreSQL uses the English text configuration over message subject and
+content with a GIN index. Every search query is scoped to the owner.
+A date-filtered search used the composite index on owner and sent time.
+At closeout, 136 messages had 136 version-1 classified rows. Event and
+opportunity source ownership checks each found zero mismatches.
+
+The repository relevance gate returned nine results for `hackathon` in the
+developer's mail. Three results matched the term in the body without
+being about hackathons, as expected for full-text body matching. The
+developer confirmed Toggle Wars was a hackathon and approved the ranking
+without changes.
+
+Search supports category, processing status, sent-date range, and message,
+event, or opportunity sources. Invalid filters are rejected before any
+database access. Results include classification when available.
+
+Event and opportunity sources exclude flagged possible duplicates by default
+and include them with `includeDuplicates=true`. Message-source searches do
+not apply the record duplicate filter. The developer verified that an
+event-source Caffeine Code search returned one result by default and two
+with flagged duplicates included.
+
+`GET /api/v1/search` requires a session. It returns sender details to the
+message owner and excludes the full body. Excerpts are plain text, capped at
+300 characters and cut at word boundaries where possible. In the developer's
+browser check on real mail, `hackathon` returned nine results with the
+approved top result. The Caffeine Code search displayed plain-text excerpts
+about the event.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
@@ -219,7 +262,7 @@ during testing and remain in history. No event corrections are stored.
 - The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
 - One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
 - ISO-8859-1 and other non-UTF-8 bodies are decoded incorrectly. The charset fixture documents the limitation. A later stage will add charset-aware decoding.
-- Stored content keeps visible tracking-looking text by design. Content redaction is deferred and would require a normalizer version bump and reprocessing.
+- Search matches visible tracking-looking text in stored content by design. Redaction is deferred and would require a normalizer version bump and reprocessing.
 - Attachment metadata is stored for new messages from Task 4.3 onward. Earlier messages have no attachment rows. Backfilling is deferred unless a later stage needs it.
 - Gmail sync stores added messages. Deletions and label changes are out of scope.
 - Scheduled processing and sync are deferred to Stage 9.
@@ -227,3 +270,6 @@ during testing and remain in history. No event corrections are stored.
 - A separate “update of” relationship is deferred. Confirmed updates keep the `possible_duplicate` flag.
 - Event start times were checked on sampled and developer-confirmed rows. Verify a wider set before relying on the timestamps for scheduling.
 - Gemini free-tier pacing applies per process. Separate processes do not coordinate their pacing.
+- Event-source search applies duplicate exclusion by default. Message-source search includes messages regardless of record flags. A future task may align these behaviors if the development page needs it.
+- Excerpts prefer word boundaries. Sentence-aware excerpts and full-message access are deferred. The current record source endpoint returns subject, sender, and sent time.
+- The relevance gate used the repository directly. The developer also verified search in the browser. Verify a wider set of terms before relying on ranking for scheduling decisions.
