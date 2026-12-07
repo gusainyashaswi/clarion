@@ -147,6 +147,7 @@ model Message {
   @@unique([sourceId, externalId])
   @@index([userId])
   @@index([userId, processingStatus])
+  @@index([userId, sentAt(sort: Desc)], map: "messages_user_id_sent_at_idx")
   @@index([sourceId])
   @@index([sourceSpaceId])
   @@map("messages")
