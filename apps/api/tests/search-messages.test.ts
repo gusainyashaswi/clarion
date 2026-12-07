@@ -36,7 +36,7 @@ test("matches the subject and returns only the public search projection", async 
   const owner = await fixture();
   const { id } = await prisma.message.create({ data: owner.data("Workshop announcement") });
   expect(await owner.search("workshop")).toEqual([{
-    messageId: id, subject: "Workshop announcement", sentAt: early, processingStatus: "pending", rank: expect.any(Number),
+    messageId: id, subject: "Workshop announcement", sentAt: early, processingStatus: "pending", rank: expect.any(Number), classification: null,
   }]);
 });
 
@@ -142,4 +142,136 @@ test("keeps the raw search query out of logs", async () => {
   const logs = [...stdout.mock.calls, ...stderr.mock.calls].map(([line]) => String(line)).join("\n");
   expect(results).toHaveLength(1);
   expect(logs).not.toContain(query);
+});
+
+async function classify(userId: string, messageId: string, category: string, classifierVersion = 1) {
+  await prisma.messageClassification.create({
+    data: {
+      userId, messageId, category, classifierVersion, status: "classified",
+      confidence: 0.875, classifiedAt: early,
+    },
+  });
+}
+
+async function addRecord(userId: string, sourceMessageId: string, kind: "event" | "opportunity", duplicate = false) {
+  const { id: sourceExtractionId } = await prisma.messageExtraction.create({
+    data: { userId, messageId: sourceMessageId, kind, status: "extracted" },
+  });
+  const data = {
+    userId, sourceMessageId, sourceExtractionId, name: "Search fixture",
+    reviewStatus: duplicate ? "possible_duplicate" as const : "ok" as const,
+  };
+  if (kind === "event") {
+    await prisma.eventRecord.create({ data: { ...data, startsAt: later } });
+  } else {
+    await prisma.opportunityRecord.create({ data });
+  }
+}
+
+test("filters by classified version-1 category and includes a nullable classification projection", async () => {
+  const owner = await fixture();
+  const result = await prisma.message.create({ data: owner.data("Workshop scholarship") });
+  const newerVersion = await prisma.message.create({ data: owner.data("Workshop other version") });
+  const unclassified = await prisma.message.create({ data: owner.data("Workshop unclassified") });
+  const anotherCategory = await prisma.message.create({ data: owner.data("Workshop event") });
+  const failed = await prisma.message.create({ data: owner.data("Workshop failed") });
+  await classify(owner.userId, result.id, "scholarship");
+  await classify(owner.userId, newerVersion.id, "scholarship", 2);
+  await classify(owner.userId, anotherCategory.id, "event");
+  await prisma.messageClassification.create({
+    data: { userId: owner.userId, messageId: failed.id, status: "failed", classifiedAt: early },
+  });
+
+  const rows = await searchMessages({
+    userId: owner.userId, query: "workshop", limit: 50, filters: { category: "scholarship" },
+  });
+  expect(rows).toEqual([{
+    messageId: result.id, subject: result.subject, sentAt: early, rank: expect.any(Number),
+    processingStatus: "pending", classification: { category: "scholarship", confidence: 0.875 },
+  }]);
+  const all = await owner.search("workshop");
+  expect(all).toHaveLength(5);
+  for (const row of [newerVersion, unclassified, failed]) {
+    expect(all.find(({ messageId }) => messageId === row.id)?.classification).toBeNull();
+  }
+});
+
+test("rejects invalid filters before querying, including reversed dates", async () => {
+  const owner = await fixture();
+  const databaseQuery = vi.spyOn(prisma, "$queryRaw");
+  const search = { userId: owner.userId, query: "workshop", limit: 10 };
+  for (const filters of [
+    { category: "unknown" }, { sentAfter: later, sentBefore: early },
+    { sentAfter: new Date(NaN) }, { source: "gmail" }, { processingStatus: "unknown" },
+    { includeDuplicates: "true" },
+  ]) {
+    await expect(searchMessages({ ...search, filters: filters as Parameters<typeof searchMessages>[0]["filters"] }))
+      .rejects.toMatchObject({ code: "SEARCH_FILTER_INVALID" });
+  }
+  expect(databaseQuery).not.toHaveBeenCalled();
+});
+
+test("selects each record source, excludes duplicates by default, and never widens ownership", async () => {
+  const owner = await fixture();
+  const other = await fixture();
+  const event = await prisma.message.create({ data: owner.data("Workshop event") });
+  const opportunity = await prisma.message.create({ data: owner.data("Workshop opportunity") });
+  const plain = await prisma.message.create({ data: owner.data("Workshop plain") });
+  const duplicate = await prisma.message.create({ data: owner.data("Workshop duplicate") });
+  const foreign = await prisma.message.create({ data: other.data("Workshop foreign") });
+  await addRecord(owner.userId, event.id, "event");
+  await addRecord(owner.userId, opportunity.id, "opportunity");
+  await addRecord(owner.userId, duplicate.id, "event", true);
+  await addRecord(other.userId, foreign.id, "event");
+  const search = { userId: owner.userId, query: "workshop", limit: 10 };
+  expect(await searchMessages({ ...search, filters: { source: "event" } }))
+    .toEqual([expect.objectContaining({ messageId: event.id })]);
+  expect(await searchMessages({ ...search, filters: { source: "opportunity" } }))
+    .toEqual([expect.objectContaining({ messageId: opportunity.id })]);
+  expect((await searchMessages({ ...search, filters: { source: "event", includeDuplicates: true } }))
+    .map(({ messageId }) => messageId).sort()).toEqual([event.id, duplicate.id].sort());
+  expect((await searchMessages({ ...search, filters: { source: "message" } }))
+    .map(({ messageId }) => messageId).sort()).toEqual([event.id, opportunity.id, plain.id, duplicate.id].sort());
+});
+
+test("combines source, category, processing status, and inclusive date bounds with AND", async () => {
+  const owner = await fixture();
+  async function candidate({ sentAt = later, category = "event", processed = true, withRecord = true } = {}) {
+    const { id } = await prisma.message.create({
+      data: { ...owner.data("Workshop", "", sentAt), processingStatus: processed ? "processed" : "pending" },
+    });
+    await classify(owner.userId, id, category);
+    if (withRecord) {
+      await addRecord(owner.userId, id, "event");
+    }
+    return id;
+  }
+  const target = await candidate();
+  await candidate({ sentAt: early });
+  await candidate({ sentAt: new Date(later.getTime() + 1) });
+  await candidate({ category: "general" });
+  await candidate({ processed: false });
+  await candidate({ withRecord: false });
+  expect(await searchMessages({
+    userId: owner.userId, query: "workshop", limit: 50,
+    filters: { category: "event", source: "event", processingStatus: "processed", sentAfter: later, sentBefore: later },
+  })).toEqual([expect.objectContaining({ messageId: target })]);
+});
+
+test("keeps structured filter values out of logs", async () => {
+  const owner = await fixture();
+  const { id } = await prisma.message.create({ data: { ...owner.data("Workshop"), processingStatus: "processed" } });
+  await classify(owner.userId, id, "scholarship");
+  await addRecord(owner.userId, id, "opportunity");
+  const stdout = vi.spyOn(process.stdout, "write");
+  const stderr = vi.spyOn(process.stderr, "write");
+  const results = await searchMessages({
+    userId: owner.userId, query: "workshop", limit: 10,
+    filters: { category: "scholarship", source: "opportunity", processingStatus: "processed", sentAfter: early },
+  });
+  const logs = [...stdout.mock.calls, ...stderr.mock.calls].map(([line]) => String(line)).join("\n");
+  expect(results).toHaveLength(1);
+  for (const value of ["scholarship", "opportunity", "processed", early.toISOString()]) {
+    expect(logs).not.toContain(value);
+  }
 });
