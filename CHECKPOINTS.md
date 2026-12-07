@@ -167,22 +167,47 @@ Comparison date **2026-12-06**.
 
 ## Stage 6 · Information extraction and records
 
-Task 6.2.1 scanned 36 messages with event extractor version 3. It extracted
-28, skipped 8, and had zero failures. Version 1 and 2 event rows remain as
+**Complete · 2026-12-07** · 366 tests passed, 0 skipped.
+
+| Completed task | Merge commit |
+| --- | --- |
+| 6.1 · Event and opportunity extraction | `87aa71d` |
+| 6.1.1 · Time-zone conversion | `2541223` |
+| 6.1.2 · Opportunity validation diagnosis | not found |
+| 6.1.3 · Date-only deadlines | `bdaf30e` |
+| 6.2 · Event and opportunity records | `098b454` |
+| 6.2.1 · Event extraction and record run | `693786e` |
+| 6.3 · Records API and review actions | `01a46e3` |
+| 6.4 · Record corrections | `f80fc01` |
+
+Extractor version 3 was used for both kinds. Versions 1 and 2 remain as
 history and are excluded from record builds.
 
-The first event record build created 28 records, skipped 0, and flagged 8.
-The second build created, skipped, and flagged 0. There are 20 records with
-review status `ok` and 8 with `possible_duplicate`, with zero source-message
-ownership mismatches.
+| Kind | Extracted | Skipped | Failed | Records | Possible duplicates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Event | 28 | 8 | 0 | 28 | 8 |
+| Opportunity | 20 | 4 | 0 | 20 | 1 |
 
-From extractor version 2 onward, event start times are converted from local
-time and stored in UTC. The five-row check sampled the stored timestamps.
+The developer reviewed all nine flags and confirmed they represented reminders
+or updates to earlier mail. The records remain separate and retain their flags.
+Both record types had zero source ownership mismatches.
 
-The opportunity pair flagged as a possible duplicate was reviewed and
-confirmed to be an update of the same opportunity. Both records retain
-`possible_duplicate` review status. A separate “update of” relationship is
-deferred.
+Local times are converted to UTC in code with Asia/Kolkata as the default.
+The conversion was checked on the five sampled rows and developer-confirmed
+events. Date-only deadlines are stored as calendar dates, and the developer
+verified four opportunities. The developer manually verified the Deck the
+Pixels deadline and the Learner Creator Program name and deadline.
+
+The records API and development page show upcoming records and hide flagged
+duplicates by default. Only the record owner can retrieve source details.
+
+Corrections are stored alongside the extracted values, which are preserved.
+Reverts retain history. Deadline exclusivity holds after each correction,
+and zero opportunity records had both deadline fields set at closeout.
+
+One active opportunity name correction replaces the letter-spaced Learner
+Creator Program name. Two earlier opportunity name corrections were reverted
+during testing and remain in history. No event corrections are stored.
 
 ## Pending issues
 
@@ -198,3 +223,7 @@ deferred.
 - Attachment metadata is stored for new messages from Task 4.3 onward. Earlier messages have no attachment rows. Backfilling is deferred unless a later stage needs it.
 - Gmail sync stores added messages. Deletions and label changes are out of scope.
 - Scheduled processing and sync are deferred to Stage 9.
+- Letter-spaced source names still require manual correction. The Learner Creator Program name was corrected manually, and automatic normalization is deferred.
+- A separate “update of” relationship is deferred. Confirmed updates keep the `possible_duplicate` flag.
+- Event start times were checked on sampled and developer-confirmed rows. Verify a wider set before relying on the timestamps for scheduling.
+- Gemini free-tier pacing applies per process. Separate processes do not coordinate their pacing.
