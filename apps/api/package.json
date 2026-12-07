@@ -12,7 +12,8 @@
     "ai:diagnose": "node --env-file-if-exists=../../.env dist/scripts/diagnose-confidence.js",
     "classify:messages": "node --env-file-if-exists=../../.env dist/scripts/classify-messages.js",
     "extract:messages": "node --env-file-if-exists=../../.env dist/scripts/extract-messages.js",
-    "records:build": "node --env-file-if-exists=../../.env dist/scripts/build-records.js"
+    "records:build": "node --env-file-if-exists=../../.env dist/scripts/build-records.js",
+    "pipeline:run": "node --env-file-if-exists=../../.env dist/scripts/run-scheduled-pipeline.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

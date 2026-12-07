@@ -22,7 +22,7 @@ export class SyncRunError extends AppError {
 }
 
 export async function runSync(
-  { userId, accountId, now }: { userId: string; accountId: string; now: Date },
+  { userId, accountId, now, trigger = "manual" }: { userId: string; accountId: string; now: Date; trigger?: "manual" | "scheduled" },
   fetchImpl: typeof fetch = globalThis.fetch,
 ) {
   const account = await findActiveGmailAccountForUser(userId, accountId);
@@ -38,7 +38,7 @@ export async function runSync(
   let path: SyncPath = startHistoryId ? "incremental" : "initial";
 
   const sourceId = account.source.id;
-  const run = await createSyncRun({ connectedAccountId: accountId, userId, trigger: "manual", startedAt: now });
+  const run = await createSyncRun({ connectedAccountId: accountId, userId, trigger, startedAt: now });
   let messagesFetched = 0;
   try {
     const { accessToken } = await getFreshAccessToken(userId, accountId, now);

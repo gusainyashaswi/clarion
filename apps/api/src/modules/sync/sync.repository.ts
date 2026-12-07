@@ -34,7 +34,7 @@ export async function findActiveGmailAccountForUser(userId: string, accountId: s
 }
 
 export async function createSyncRun(data: {
-  connectedAccountId: string; userId: string; trigger: "manual"; startedAt: Date;
+  connectedAccountId: string; userId: string; trigger: "manual" | "scheduled"; startedAt: Date;
 }) {
   const { prisma } = await import("@clarion/database");
   return prisma.syncRun.create({ data: { ...data, status: "running" }, select: { id: true } });

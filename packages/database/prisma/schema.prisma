@@ -31,6 +31,7 @@ model User {
   eventRecords           EventRecord[]
   opportunityRecords     OpportunityRecord[]
   recordCorrections      RecordCorrection[]
+  pipelineRuns           PipelineRun[]
 
   @@map("users")
 }
@@ -439,4 +440,27 @@ model SyncRun {
   @@index([connectedAccountId])
   @@index([userId])
   @@map("sync_runs")
+}
+
+model PipelineRun {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String?   @map("user_id") @db.Uuid
+  trigger    String
+  status     String
+  startedAt  DateTime  @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+  stepsJson  Json      @default("{}") @map("steps_json")
+  errorCode  String?   @map("error_code")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, startedAt])
+  @@map("pipeline_runs")
+}
+
+model PipelineLock {
+  key         String   @id
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz(3)
+
+  @@map("pipeline_locks")
 }

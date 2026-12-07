@@ -107,3 +107,32 @@ Create one branch per task from updated `main`, named `task/<number>-<name>`.
 Verify the task, commit on its branch, and push it to origin. At the start of
 the next task, merge the finished branch into `main`, verify the result, and
 push `main`. Make task commits on task branches.
+
+## Scheduled pipeline on macOS
+
+The launch agent runs at 06:00 Mac local time. If the Mac sleeps through the
+scheduled time, launchd coalesces missed calendar triggers into a single run on
+wake. The pipeline syncs active accounts, classifies messages, extracts events and
+opportunities, then builds both types of record. PostgreSQL must be running and
+the local `.env` must configure the providers. The run log is in `pipeline_runs`,
+and process output goes to the ignored `logs/pipeline.log`.
+
+From the repository root, prepare and install the agent with the following commands.
+Review the absolute Node and checkout paths in the plist if your setup differs.
+
+```sh
+pnpm build
+mkdir -p logs "$HOME/Library/LaunchAgents"
+cp deploy/launchd/com.clarion.pipeline.plist "$HOME/Library/LaunchAgents/"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.clarion.pipeline.plist"
+```
+
+To uninstall the agent:
+
+```sh
+launchctl bootout "gui/$(id -u)/com.clarion.pipeline"
+rm "$HOME/Library/LaunchAgents/com.clarion.pipeline.plist"
+```
+
+With the database running, use `pnpm --filter @clarion/api pipeline:run` for a
+one-off run. The command uses the same scheduled pipeline and lock.
