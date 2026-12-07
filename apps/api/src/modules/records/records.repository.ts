@@ -113,7 +113,13 @@ export async function sourceOf(recordId: string, userId: string, kind?: RecordKi
   return (await prisma.opportunityRecord.findFirst(query))?.sourceMessage ?? null;
 }
 
-type UpcomingQuery = { userId: string; now: Date; includeDuplicates: boolean; limit: number };
+export type RecordListOptions = {
+  timeScope: "upcoming" | "past" | "any";
+  limit: number;
+  includeDuplicates?: boolean;
+  includeReviewedDuplicates?: boolean;
+};
+type RecordQuery = RecordListOptions & { userId: string; now: Date };
 export type ReviewAction = "dismiss_duplicate" | "mark_reviewed";
 
 const publicFields = {
@@ -172,7 +178,9 @@ export function mergeActiveCorrections<T extends EventView | OpportunityView>(
   return { ...record, ...fields };
 }
 
-export async function readUpcomingEvents({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
+export async function readEvents({
+  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
+}: RecordQuery) {
   const { prisma } = await import("@clarion/database");
   const rows = await prisma.$queryRaw<ListedRecord<EventView>[]>`
     SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
@@ -185,18 +193,23 @@ export async function readUpcomingEvents({ userId, now, includeDuplicates, limit
       WHERE user_id = r.user_id AND event_record_id = r.id AND kind = 'event' AND is_active
     ) c ON true
     WHERE r.user_id = ${userId}::uuid
-      AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate' AND r.possible_duplicate_of_id IS NULL))
-      AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) >= ${now}
+      AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate'
+        AND (${includeReviewedDuplicates} OR r.possible_duplicate_of_id IS NULL)))
+      AND (${timeScope}::text = 'any'
+        OR (${timeScope}::text = 'upcoming' AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) >= ${now})
+        OR (${timeScope}::text = 'past' AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) < ${now}))
     ORDER BY COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at), r.id
     LIMIT ${limit}
   `;
   return rows.map(({ corrections, ...record }) => mergeActiveCorrections(record, corrections));
 }
 
-export async function readUpcomingOpportunities({ userId, now, includeDuplicates, limit }: UpcomingQuery) {
+export async function readOpportunities({
+  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
+}: RecordQuery) {
   const { prisma } = await import("@clarion/database");
   const rows = await prisma.$queryRaw<ListedRecord<OpportunityView>[]>`
-    WITH upcoming AS (
+    WITH candidates AS (
       SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
         r.review_status AS "reviewStatus", r.source_message_id AS "sourceMessageId",
         r.application_deadline AS "applicationDeadline", r.application_deadline_date AS "applicationDeadlineDate",
@@ -214,19 +227,22 @@ export async function readUpcomingOpportunities({ userId, now, includeDuplicates
         WHERE user_id = r.user_id AND opportunity_record_id = r.id AND kind = 'opportunity' AND is_active
       ) c ON true
       WHERE r.user_id = ${userId}::uuid
-        AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate' AND r.possible_duplicate_of_id IS NULL))
+        AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate'
+        AND (${includeReviewedDuplicates} OR r.possible_duplicate_of_id IS NULL)))
     ),
     dated AS (
       SELECT *, COALESCE(effective_timestamp,
         ((effective_date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - INTERVAL '1 millisecond'
       ) AS deadline
-      FROM upcoming
+      FROM candidates
     )
     SELECT id, name, organizer, "timezoneName", "registrationUrl", "reviewStatus", "sourceMessageId",
       "applicationDeadline", "applicationDeadlineDate", corrections
     FROM dated
-    WHERE deadline >= ${now}
-    ORDER BY deadline, id
+    WHERE ${timeScope}::text = 'any'
+      OR (${timeScope}::text = 'upcoming' AND deadline >= ${now})
+      OR (${timeScope}::text = 'past' AND deadline < ${now})
+    ORDER BY deadline ASC NULLS LAST, id
     LIMIT ${limit}
   `;
   return rows.map(({ corrections, ...record }) => mergeActiveCorrections(record, corrections));
