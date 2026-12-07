@@ -93,3 +93,33 @@ test("shows a search form and renders results as text", async () => {
   expect(body).toContain("excerpt.textContent = match.excerpt");
   expect(body).not.toContain("innerHTML");
 });
+
+test("shows an Ask panel below Search with a bounded question and follow-up checkbox", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).toMatch(/<section id="search">[\s\S]*?<section id="ask">\s*<h2>Ask<\/h2>/);
+  expect(body).toContain('name="question" type="text" required maxlength="500"');
+  expect(body).toContain('name="followUp" type="checkbox"> Follow-up to my last question');
+  expect(body).toContain('<button type="submit">Ask</button>');
+});
+
+test("posts a question with same-origin credentials and renders citations as text", () => {
+  const html = readFileSync(new URL("../public/dev.html", import.meta.url), "utf8");
+  expect(html).toContain('api("/api/v1/assistant/answer", {\n          method: "POST"');
+  expect(html).toContain('credentials: "same-origin"');
+  expect(html).toContain("question: askForm.elements.question.value");
+  expect(html).toContain("followUp: askForm.elements.followUp.checked");
+  expect(html).toContain("paragraph.textContent = sentence.text");
+  expect(html).toContain("label.textContent");
+  expect(html).toContain("item.textContent = fields.join");
+  expect(html).not.toContain("innerHTML");
+  expect(html).not.toMatch(/localStorage|sessionStorage|document\.cookie/);
+});
+
+test("maps all supported no-answer reasons and uses a fixed fallback", () => {
+  const html = readFileSync(new URL("../public/dev.html", import.meta.url), "utf8");
+  for (const code of ["NO_ROUTE", "NO_RESULTS", "MODEL_DECLINED", "CITATION_REJECTED", "NO_MEMORY", "MEMORY_EXHAUSTED"]) {
+    expect(html).toContain(`["${code}",`);
+  }
+  expect(html).toContain("noAnswerReasons.get(body.reason)");
+  expect(html).toContain(': "No answer"');
+});

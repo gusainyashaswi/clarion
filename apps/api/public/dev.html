@@ -153,6 +153,17 @@
       <ul id="search-results"></ul>
     </section>
 
+    <section id="ask">
+      <h2>Ask</h2>
+      <form id="ask-form" method="post">
+        <label>Question<input name="question" type="text" required maxlength="500"></label>
+        <label><input name="followUp" type="checkbox"> Follow-up to my last question</label>
+        <button type="submit">Ask</button>
+      </form>
+      <p id="ask-status" role="status"></p>
+      <div id="ask-answer"></div>
+    </section>
+
     <section>
       <h2>Last result</h2>
       <p id="result" role="status">No actions yet.</p>
@@ -160,6 +171,19 @@
   </main>
 
   <script>
+    const askForm = document.querySelector("#ask-form");
+    const askStatus = document.querySelector("#ask-status");
+    const askAnswer = document.querySelector("#ask-answer");
+    const askButton = askForm.querySelector("button");
+    let askRequest = 0;
+    const noAnswerReasons = new Map([
+      ["NO_ROUTE", "Try a more specific question."],
+      ["NO_RESULTS", "No matching records or messages were found."],
+      ["MODEL_DECLINED", "The available sources did not support an answer."],
+      ["CITATION_REJECTED", "The answer’s citations could not be verified."],
+      ["NO_MEMORY", "Ask a new question before sending a follow-up."],
+      ["MEMORY_EXHAUSTED", "The follow-up limit was reached. Ask a new question."],
+    ]);
     const searchForm = document.querySelector("#search-form");
     const searchStatus = document.querySelector("#search-status");
     const searchResults = document.querySelector("#search-results");
@@ -191,6 +215,94 @@
         : null;
       return { response, body };
     }
+
+    function renderAnswer({ sentences, sources }) {
+      for (const sentence of sentences) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = sentence.text;
+        for (const id of sentence.citations) {
+          const label = document.createElement("small");
+          label.textContent = ` [${id}]`;
+          paragraph.append(label);
+        }
+        askAnswer.append(paragraph);
+      }
+      const heading = document.createElement("h3");
+      heading.textContent = "Sources";
+      const list = document.createElement("ul");
+      for (const source of sources) {
+        const item = document.createElement("li");
+        const fields = [source.kind, source.id];
+        if (source.kind === "event") {
+          fields.push(source.name, dateTimeFormat.format(new Date(source.startsAt)));
+        } else if (source.kind === "opportunity") {
+          fields.push(source.name);
+          if (source.deadlineKind === "date" && source.deadline) {
+            fields.push(dateFormat.format(new Date(source.deadline)));
+          } else if (source.deadlineKind === "timestamp" && source.deadline) {
+            fields.push(dateTimeFormat.format(new Date(source.deadline)));
+          }
+        } else if (source.kind === "message") {
+          fields.push(source.subject || "(No subject)", dateTimeFormat.format(new Date(source.sentAt)));
+          if (source.excerpt) {
+            fields.push(source.excerpt);
+          }
+        }
+        item.textContent = fields.join(" · ");
+        list.append(item);
+      }
+      askAnswer.append(heading, list);
+    }
+
+    function clearAsk() {
+      askRequest++;
+      askForm.reset();
+      askStatus.textContent = "";
+      askAnswer.replaceChildren();
+    }
+
+    askForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (askButton.disabled) {
+        return;
+      }
+      const request = ++askRequest;
+      askButton.disabled = true;
+      askAnswer.replaceChildren();
+      askStatus.textContent = "Asking…";
+      try {
+        const { response, body } = await api("/api/v1/assistant/answer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: askForm.elements.question.value,
+            followUp: askForm.elements.followUp.checked,
+          }),
+        });
+        if (request !== askRequest) {
+          return;
+        }
+        if (!response.ok) {
+          const code = body?.error?.code;
+          askStatus.textContent = typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code) ? code : "ASK_REQUEST_FAILED";
+        } else if (body?.outcome === "answered") {
+          renderAnswer(body);
+          askStatus.textContent = "answered";
+        } else if (body?.outcome === "no_answer") {
+          const reason = noAnswerReasons.get(body.reason);
+          askStatus.textContent = reason ? `no_answer · ${reason}` : "No answer";
+        } else {
+          askStatus.textContent = "ASK_REQUEST_FAILED";
+        }
+      } catch {
+        if (request === askRequest) {
+          askAnswer.replaceChildren();
+          askStatus.textContent = "ASK_REQUEST_FAILED";
+        }
+      } finally {
+        askButton.disabled = false;
+      }
+    });
 
     searchForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -486,6 +598,9 @@
         event.preventDefault();
         const body = JSON.stringify(Object.fromEntries(new FormData(form)));
         form.elements.password.value = "";
+        if (id === "login") {
+          clearAsk();
+        }
         void runAction(form.querySelector("button"), `/api/v1/auth/${id}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -496,6 +611,7 @@
 
     const logout = document.querySelector("#logout");
     logout.addEventListener("click", () => {
+      clearAsk();
       searchRequest++;
       searchResults.replaceChildren();
       searchStatus.textContent = "";
