@@ -133,3 +133,14 @@ test("returns MODEL_DECLINED for no_supported_answer", async () => {
   expect(await answerQuestion({ userId, question, decision: route, answerer }))
     .toEqual({ status: "no_answer", reason: "MODEL_DECLINED" });
 });
+
+test("preserves the raw cited source date when answer text uses the display date", async () => {
+  const { userId, event } = await fixture();
+  const text = "The workshop starts on 1 Jan 2080 at 5:30 pm.";
+  answerer.answer.mockResolvedValue({ status: "answered", sentences: [{ text, citations: [event.id] }] });
+  const result = await answerQuestion({ userId, question, decision: route, answerer });
+  expect(result).toMatchObject({
+    status: "answered", sentences: [{ text, citations: [event.id] }],
+    sources: [{ kind: "event", id: event.id, startsAt: date }],
+  });
+});

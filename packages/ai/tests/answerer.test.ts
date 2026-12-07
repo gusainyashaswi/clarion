@@ -107,3 +107,44 @@ test("rejects a Gemini citation outside the provided item IDs", async () => {
   }));
   await expect(createGeminiAnswerer(config, fetchImpl).answer(input)).rejects.toMatchObject({ code: "AI_INVALID_OUTPUT" });
 });
+
+test("requires the display format and citations for facts in an optional introduction", () => {
+  const prompt = buildAnswerPrompt(input);
+  expect(prompt).toContain('State dates in the form "7 Dec 2026" and times in the form "4:00 pm"');
+  expect(prompt).toContain("Times are in Asia/Kolkata");
+  expect(prompt).toContain("The first sentence may introduce the answer. If it states any fact, it must cite the item the fact comes from. A sentence that states no fact needs no citation.");
+  expect(prompt).toContain("Keep each sentence to one fact where possible");
+});
+
+test("formats all grounding date fields for the prompt while preserving the original items", () => {
+  const instant = new Date("2026-11-25T10:30:00.000Z");
+  const items: AnswerInput["items"] = [
+    { id: "timed", kind: "opportunity", name: "Timed fixture", deadlineKind: "timestamp", deadline: instant, reviewStatus: "ok" },
+    { id: "dated", kind: "opportunity", name: "Date fixture", deadlineKind: "date", deadline: "2026-12-07", reviewStatus: "ok" },
+    { id: "event", kind: "event", name: "Event fixture", startsAt: instant, location: null, reviewStatus: "ok" },
+    { ...input.items[0] as Extract<AnswerInput["items"][number], { kind: "message" }>, sentAt: instant },
+  ];
+  const prompt = buildAnswerPrompt({ question: input.question, items });
+  expect(prompt).toContain('"deadline":"25 Nov 2026, 4:00 pm"');
+  expect(prompt).toContain('"deadline":"7 Dec 2026"');
+  expect(prompt).toContain('"startsAt":"25 Nov 2026, 4:00 pm"');
+  expect(prompt).toContain('"sentAt":"25 Nov 2026, 4:00 pm"');
+  expect(prompt).not.toContain(instant.toISOString());
+  expect(prompt).not.toContain("2026-12-07");
+  expect(items[0]).toMatchObject({ deadline: instant });
+  expect(items[1]).toMatchObject({ deadline: "2026-12-07" });
+});
+
+test("rejects raw ISO dates in a cited answer and accepts the dashboard display format", () => {
+  expect(() => parseAnswer({
+    status: "answered", sentences: [{ text: "It starts on 2026-11-25T10:30:00Z.", citations: ["item-1"] }],
+  }, allowed)).toThrow("AI_INVALID_OUTPUT");
+  const result = { status: "answered", sentences: [{ text: "It starts on 25 Nov 2026 at 4:00 pm.", citations: ["item-1"] }] };
+  expect(parseAnswer(result, allowed)).toEqual(result);
+});
+
+test("explains the candidate set and requested scope verbatim", () => {
+  const prompt = buildAnswerPrompt(input);
+  expect(prompt).toContain("The items provided are the current records for the user. They are the complete set of candidate answers, and any item that matches the question is a valid source.");
+  expect(prompt).toContain("When the question asks for upcoming items, answer using the listed items that are marked as upcoming or dated in the future. Every listed item is already filtered to the requested scope.");
+});
