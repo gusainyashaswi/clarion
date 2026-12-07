@@ -252,6 +252,54 @@ browser check on real mail, `hackathon` returned nine results with the
 approved top result. The Caffeine Code search displayed plain-text excerpts
 about the event.
 
+## Stage 8 · Assistant
+
+**Complete · 2026-12-07** · 469 tests passed, 0 skipped.
+
+| Completed task | Merge commit |
+| --- | --- |
+| 8.1 · Deterministic question router | `2889c9c` |
+| 8.2 · Owner-scoped retrieval | `2aaa422` |
+| 8.3 · Grounded answers and citation checks | `cd82ba7` |
+| 8.4 · Assistant route and conversation memory | `62f1518` |
+| 8.4.1 · Answer date formatting and framing | `e875bb6` |
+| 8.5 · Ask panel on the development page | `e35e633` |
+
+The question router uses deterministic whole-word rules and fixed reason
+codes. It strips email addresses and URLs before matching. Unit tests
+verified that routing makes no database or model calls.
+
+Retrieval is owner-scoped and uses corrected record values. It excludes
+flagged duplicates and caps results at five events, five opportunities,
+and five messages. Live checks reported reason codes and counts only.
+
+Grounded answering makes one Gemini answer call when retrieval supplies
+items, using those items as its only evidence. Each factual sentence needs
+a citation. The server rejects the whole answer if any citation falls
+outside the retrieved ID set. The live grounding check accepted an answer
+with two items retrieved, one cited, and two sentences.
+
+`POST /api/v1/assistant/answer` requires a session. In-process memory is
+keyed by session and holds citation IDs and display fields. It allows
+three follow-ups per retrieval, holds up to 500 entries, expires after
+30 minutes of inactivity, and clears on restart.
+
+The first prompt produced grounded answers in live checks. Task 8.4.1
+added display formatting, a rule against opening framing, and guidance
+to keep each sentence to one fact. The stricter prompt produced
+`MODEL_DECLINED` on the same data. The developer also observed declines
+after loosening the framing rule. A separate automated retry timed out.
+Clarifying that the listed items were the current candidate set and
+already filtered to the requested scope was followed by an `answered`
+result. The final prompt was checked live before commit. Once the data
+check passes, treat a decline as a prompt signal and verify prompt
+changes with a live request before committing.
+
+The development page’s Ask panel shows the outcome, sentences with
+citation IDs, and cited sources as plain text. Dates use the dashboard
+display format. The developer’s live check returned `answered` with one
+sentence and one source. The cited opportunity matched the Records panel.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
@@ -262,7 +310,7 @@ about the event.
 - The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
 - One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
 - ISO-8859-1 and other non-UTF-8 bodies are decoded incorrectly. The charset fixture documents the limitation. A later stage will add charset-aware decoding.
-- Search matches visible tracking-looking text in stored content by design. Redaction is deferred and would require a normalizer version bump and reprocessing.
+- Search and answering can match visible tracking-looking text in stored content by design. Redaction is deferred and would require a normalizer version bump and reprocessing.
 - Attachment metadata is stored for new messages from Task 4.3 onward. Earlier messages have no attachment rows. Backfilling is deferred unless a later stage needs it.
 - Gmail sync stores added messages. Deletions and label changes are out of scope.
 - Scheduled processing and sync are deferred to Stage 9.
@@ -273,3 +321,8 @@ about the event.
 - Event-source search applies duplicate exclusion by default. Message-source search includes messages regardless of record flags. A future task may align these behaviors if the development page needs it.
 - Excerpts prefer word boundaries. Sentence-aware excerpts and full-message access are deferred. The current record source endpoint returns subject, sender, and sent time.
 - The relevance gate used the repository directly. The developer also verified search in the browser. Verify a wider set of terms before relying on ranking for scheduling decisions.
+- Answers cite the items they rely on. They may cite fewer items than retrieval returned, and completeness is unverified.
+- The Ask panel displays full citation IDs. A shortened display is deferred.
+- Conversation memory is in-process and clears on restart by design.
+- Answering uses Gemini. With `AI_PROVIDER=local`, it returns `AI_NOT_CONFIGURED`. A local answerer is deferred.
+- Retrieval is limited to five items of each kind. Questions needing more items cannot see the remainder.
