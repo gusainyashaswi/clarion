@@ -9,6 +9,7 @@ import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { messagesRouter } from "./modules/messages/messages.routes.js";
 import { recordsRouter } from "./modules/records/records.routes.js";
+import { searchRouter } from "./modules/search/search.routes.js";
 import { syncRouter } from "./modules/sync/sync.routes.js";
 
 export function createApp({
@@ -59,6 +60,7 @@ export function createApp({
   app.use("/api/v1/sync", syncRouter);
   app.use("/api/v1/messages", messagesRouter);
   app.use("/api/v1/records", recordsRouter);
+  app.use("/api/v1/search", searchRouter);
   registerDevPage(app, env);
   app.use(notFoundHandler);
   app.use(errorHandler);

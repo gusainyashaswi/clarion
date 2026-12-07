@@ -83,3 +83,13 @@ test("provides inline record correction controls without injecting response HTML
   expect(body).toContain('revert.textContent = "Revert"');
   expect(body).not.toContain("innerHTML");
 });
+
+test("shows a search form and renders results as text", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).toMatch(/<section id="search">\s*<h2>Search<\/h2>/);
+  expect(body).toContain('name="q" type="search"');
+  expect(body).toContain('name="source"');
+  expect(body).toContain('name="includeDuplicates" type="checkbox"');
+  expect(body).toContain("excerpt.textContent = match.excerpt");
+  expect(body).not.toContain("innerHTML");
+});

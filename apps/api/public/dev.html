@@ -135,6 +135,24 @@
       <ul id="opportunities"></ul>
     </section>
 
+    <section id="search">
+      <h2>Search</h2>
+      <form id="search-form" method="get" action="/api/v1/search">
+        <label>Search messages<input name="q" type="search" required maxlength="200"></label>
+        <label>Source
+          <select name="source">
+            <option value="message">Messages</option>
+            <option value="event">Events</option>
+            <option value="opportunity">Opportunities</option>
+          </select>
+        </label>
+        <label><input name="includeDuplicates" type="checkbox"> Include flagged duplicates</label>
+        <button type="submit">Search</button>
+      </form>
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </section>
+
     <section>
       <h2>Last result</h2>
       <p id="result" role="status">No actions yet.</p>
@@ -142,6 +160,10 @@
   </main>
 
   <script>
+    const searchForm = document.querySelector("#search-form");
+    const searchStatus = document.querySelector("#search-status");
+    const searchResults = document.querySelector("#search-results");
+    let searchRequest = 0;
     const session = document.querySelector("#session");
     const result = document.querySelector("#result");
     const accounts = document.querySelector("#accounts");
@@ -169,6 +191,45 @@
         : null;
       return { response, body };
     }
+
+    searchForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const request = ++searchRequest;
+      searchResults.replaceChildren();
+      searchStatus.textContent = "Searching…";
+      const query = new URLSearchParams({
+        q: searchForm.elements.q.value,
+        source: searchForm.elements.source.value,
+        includeDuplicates: String(searchForm.elements.includeDuplicates.checked),
+      });
+      try {
+        const { response, body } = await api(`/api/v1/search?${query}`);
+        if (request !== searchRequest) {
+          return;
+        }
+        if (!response.ok || !Array.isArray(body?.results)) {
+          searchStatus.textContent = body?.error?.code ?? "SEARCH_REQUEST_FAILED";
+          return;
+        }
+        for (const match of body.results) {
+          const item = document.createElement("li");
+          const subject = document.createElement("strong");
+          subject.textContent = match.subject || "(No subject)";
+          const details = document.createElement("p");
+          const sent = dateTimeFormat.format(new Date(match.sentAt));
+          details.textContent = match.classification ? `${sent} · ${match.classification.category}` : sent;
+          const excerpt = document.createElement("p");
+          excerpt.textContent = match.excerpt;
+          item.append(subject, details, excerpt);
+          searchResults.append(item);
+        }
+        searchStatus.textContent = `${body.results.length} ${body.results.length === 1 ? "result" : "results"}`;
+      } catch {
+        if (request === searchRequest) {
+          searchStatus.textContent = "SEARCH_REQUEST_FAILED";
+        }
+      }
+    });
 
     async function refreshSession() {
       try {
@@ -435,6 +496,10 @@
 
     const logout = document.querySelector("#logout");
     logout.addEventListener("click", () => {
+      searchRequest++;
+      searchResults.replaceChildren();
+      searchStatus.textContent = "";
+      searchForm.reset();
       void runAction(logout, "/api/v1/auth/logout", { method: "POST" }, "Logged out", true);
     });
 
