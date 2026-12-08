@@ -164,6 +164,18 @@
       <div id="ask-answer"></div>
     </section>
 
+    <section id="last-pipeline-run">
+      <h2>Last pipeline run</h2>
+      <p id="pipeline-status" role="status"></p>
+      <ul id="pipeline-steps"></ul>
+    </section>
+
+    <section id="upcoming-reminders">
+      <h2>Upcoming in 48 hours</h2>
+      <p id="reminders-status" role="status"></p>
+      <ul id="reminders"></ul>
+    </section>
+
     <section>
       <h2>Last result</h2>
       <p id="result" role="status">No actions yet.</p>
@@ -214,6 +226,63 @@
         ? await response.json()
         : null;
       return { response, body };
+    }
+
+    let dashboardRequest = 0;
+    function renderPipelineSummary(run) {
+      const status = document.querySelector("#pipeline-status");
+      if (!run) {
+        status.textContent = "No runs yet.";
+        return;
+      }
+      const finished = run.finishedAt ? dateTimeFormat.format(new Date(run.finishedAt)) : "";
+      status.textContent = [run.trigger, run.status, finished].filter(Boolean).join(" · ");
+      const steps = document.querySelector("#pipeline-steps");
+      for (const [name, step] of Object.entries(run.steps)) {
+        const item = document.createElement("li");
+        const counts = Object.entries(step.counts).map(([key, count]) => `${key} ${count}`);
+        item.textContent = [name, step.status, ...counts].join(" · ");
+        steps.append(item);
+      }
+    }
+
+    function renderReminders(items) {
+      document.querySelector("#reminders-status").textContent =
+        items.length === 1 ? "1 upcoming item" : `${items.length} upcoming items`;
+      const reminders = document.querySelector("#reminders");
+      for (const entry of items) {
+        const item = document.createElement("li");
+        const format = entry.deadlineKind === "date" ? dateFormat : dateTimeFormat;
+        const label = entry.kind === "event" ? "event" : "opportunity deadline";
+        item.textContent = `${entry.name} · ${format.format(new Date(entry.time))} · ${label}`;
+        reminders.append(item);
+      }
+    }
+
+    async function refreshDashboard() {
+      const request = ++dashboardRequest;
+      const panels = [
+        { endpoint: "/api/v1/pipeline/last-run", status: "#pipeline-status", list: "#pipeline-steps",
+          render: (body) => renderPipelineSummary(body.run) },
+        { endpoint: "/api/v1/records/upcoming?hours=48", status: "#reminders-status", list: "#reminders",
+          render: (body) => renderReminders(body.items) },
+      ];
+      await Promise.all(panels.map(async ({ endpoint, status, list, render }) => {
+        const feedback = document.querySelector(status);
+        document.querySelector(list).replaceChildren();
+        feedback.textContent = "Loading…";
+        try {
+          const { response, body } = await api(endpoint);
+          if (request !== dashboardRequest) return;
+          if (response.ok) {
+            render(body);
+          } else {
+            feedback.textContent = response.status === 401 ? "Log in to see this panel." : "Could not load this panel.";
+          }
+        } catch {
+          if (request === dashboardRequest) feedback.textContent = "Could not load this panel.";
+        }
+      }));
     }
 
     function renderAnswer({ sentences, sources }) {
@@ -301,6 +370,7 @@
         }
       } finally {
         askButton.disabled = false;
+        if (request === askRequest) void refreshDashboard();
       }
     });
 
@@ -586,7 +656,7 @@
         result.textContent = "Could not complete the request.";
       } finally {
         if (checkSession) {
-          await Promise.all([refreshSession(), refreshAccounts(), refreshMessages(), refreshRecords()]);
+          await Promise.all([refreshSession(), refreshAccounts(), refreshMessages(), refreshRecords(), refreshDashboard()]);
         }
         button.disabled = false;
       }
@@ -624,6 +694,7 @@
       void refreshAccounts();
       void refreshMessages();
       void refreshRecords();
+      void refreshDashboard();
     });
   </script>
 </body>

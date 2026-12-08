@@ -9,6 +9,7 @@ import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { createAssistantRouter } from "./modules/assistant/assistant.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { messagesRouter } from "./modules/messages/messages.routes.js";
+import { pipelineRouter } from "./modules/pipeline/pipeline.routes.js";
 import { recordsRouter } from "./modules/records/records.routes.js";
 import { searchRouter } from "./modules/search/search.routes.js";
 import { syncRouter } from "./modules/sync/sync.routes.js";
@@ -63,6 +64,7 @@ export function createApp({
   app.use("/api/v1/records", recordsRouter);
   app.use("/api/v1/search", searchRouter);
   app.use("/api/v1/assistant", createAssistantRouter());
+  app.use("/api/v1/pipeline", pipelineRouter);
   registerDevPage(app, env);
   app.use(notFoundHandler);
   app.use(errorHandler);

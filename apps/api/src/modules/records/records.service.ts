@@ -27,7 +27,7 @@ export function listUpcomingEvents(userId: string, query: unknown) {
 
 export async function listOpportunities(userId: string, options: RecordListOptions) {
   const rows = await readOpportunities({ ...options, userId, now: new Date() });
-  return rows.map(({ applicationDeadline, applicationDeadlineDate, ...record }) => {
+  return rows.map(({ applicationDeadline, applicationDeadlineDate, effectiveDeadline: _effectiveDeadline, ...record }) => {
     if (applicationDeadline) {
       return { ...record, deadlineKind: "timestamp" as const, applicationDeadline };
     }
@@ -40,6 +40,36 @@ export async function listOpportunities(userId: string, options: RecordListOptio
 
 export function listUpcomingOpportunities(userId: string, query: unknown) {
   return listOpportunities(userId, { ...listQuery.parse(query), timeScope: "upcoming" });
+}
+
+const upcomingQuery = listQuery.extend({
+  hours: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(168)).prefault("48"),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(100)).prefault("50"),
+});
+
+export async function listUpcomingRecords(userId: string, query: unknown) {
+  const { hours, ...options } = upcomingQuery.parse(query);
+  const now = new Date();
+  const until = new Date(now.getTime() + hours * 3_600_000);
+  const request = { ...options, userId, now, until, timeScope: "upcoming" as const };
+  const [events, opportunities] = await Promise.all([readEvents(request), readOpportunities(request)]);
+  const eventItems = events.map(({ id, name, startsAt, reviewStatus, registrationUrl }) => ({
+    at: startsAt, kind: "event", id, name, time: startsAt, deadlineKind: "timestamp", reviewStatus, registrationUrl,
+  }));
+  const opportunityItems = opportunities.flatMap(({
+    id, name, applicationDeadline, applicationDeadlineDate, effectiveDeadline, reviewStatus, registrationUrl,
+  }) => {
+    if (!effectiveDeadline) return [];
+    return [{
+      at: effectiveDeadline, kind: "opportunity", id, name,
+      time: applicationDeadline ?? applicationDeadlineDate?.toISOString().slice(0, 10),
+      deadlineKind: applicationDeadline ? "timestamp" : "date", reviewStatus, registrationUrl,
+    }];
+  });
+  return [...eventItems, ...opportunityItems]
+    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id))
+    .slice(0, options.limit)
+    .map(({ at: _at, ...item }) => item);
 }
 
 export async function getRecordSource(userId: string, params: unknown) {
