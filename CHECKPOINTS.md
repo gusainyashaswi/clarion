@@ -300,12 +300,50 @@ citation IDs, and cited sources as plain text. Dates use the dashboard
 display format. The developer’s live check returned `answered` with one
 sentence and one source. The cited opportunity matched the Records panel.
 
+## Stage 9 · Automation
+
+**Complete · 2026-12-08** · 485 tests passed, 0 skipped.
+
+| Completed task | Merge commit |
+| --- | --- |
+| 9.1 · Scheduled pipeline and run log | `d6e3186` |
+| 9.2 · Last-run summary and 48-hour reminders | `3c647f3` |
+
+The scheduler runs sync, classification, event and opportunity extraction,
+and record building in that order. It isolates failures by step and uses
+the existing paced and resumable functions. A single-run lock uses a
+90-minute lease. A held lock returns `LOCK_HELD` without creating a run
+row. The pipeline releases the lock on success and on failure.
+The `pipeline_runs` log stores the trigger, status, timing, per-step
+counts, and error codes.
+
+The developer authorized two live runs on their account. The first synced
+six messages, classified all six, extracted two opportunities, and created
+two opportunity records in about 50 seconds. The second did no new work.
+Both succeeded and released the lock. The developer checked both new
+opportunities against their emails and confirmed they were correct. At
+closeout, all 142 messages were classified at version 1. The first
+scheduled run added six of those messages.
+
+The development page shows a read-only last-run panel and a read-only
+48-hour upcoming panel. The browser check showed a scheduled run that
+succeeded and one upcoming item, the Learner Creator Program opportunity
+with its corrected deadline of 8 Dec 2026 at 10:59 pm. Any signed-in user
+can see a scheduled run summary because scheduled runs have no user ID.
+The pipeline is single-user in practice.
+
+The `com.clarion.pipeline` launch agent is defined in
+`deploy/launchd/com.clarion.pipeline.plist` for 06:00 local time, with one
+catch-up run when the Mac wakes. The plist passed `plutil` lint, and
+`launchctl` showed no matching agent at closeout. The developer handles
+installation and removal using the instructions in `DEVELOPMENT.md`.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
 - Stage 11 must start Gmail restricted-scope verification before production.
 - The readiness runner's logger argument is optional. The HTTP route passes the API logger.
-- Google refresh tokens for external Testing-mode apps with Gmail scopes expire after about seven days. The December 5, 2026 authorization is subject to that limit. Reconnect to renew access. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+- Google refresh tokens for external Testing-mode apps with Gmail scopes expire after about seven days. The December 5, 2026 authorization is subject to that limit. After expiry, scheduled sync fails with `GMAIL_UNAUTHORIZED` and records the code in the run log. Reconnect on the development page to resume. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
 - Developer-run live Google disconnect and reconnect are not yet confirmed. Automated revocation and reconnect checks use mocked Google responses.
 - The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
 - One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
@@ -313,7 +351,11 @@ sentence and one source. The cited opportunity matched the Records panel.
 - Search and answering can match visible tracking-looking text in stored content by design. Redaction is deferred and would require a normalizer version bump and reprocessing.
 - Attachment metadata is stored for new messages from Task 4.3 onward. Earlier messages have no attachment rows. Backfilling is deferred unless a later stage needs it.
 - Gmail sync stores added messages. Deletions and label changes are out of scope.
-- Scheduled processing and sync are deferred to Stage 9.
+- Launch agent installation and the first 06:00 run remain open until the developer confirms the run appears in the last-run panel.
+- Reminders appear only while the development page is open. Email, push, and other notifications are unavailable.
+- The scheduler runs on one Mac. It makes one catch-up run on wake. A run is missed if the Mac stays off past the next run window.
+- Scheduled runs have no user ID, so their last-run summaries are visible to any signed-in user. This limits the pipeline to single-user use.
+- Pipeline steps are sequential. A long sync delays classification and extraction.
 - Letter-spaced source names still require manual correction. The Learner Creator Program name was corrected manually, and automatic normalization is deferred.
 - A separate “update of” relationship is deferred. Confirmed updates keep the `possible_duplicate` flag.
 - Event start times were checked on sampled and developer-confirmed rows. Verify a wider set before relying on the timestamps for scheduling.
