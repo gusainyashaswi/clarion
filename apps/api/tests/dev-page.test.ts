@@ -123,3 +123,13 @@ test("maps all supported no-answer reasons and uses a fixed fallback", () => {
   expect(html).toContain("noAnswerReasons.get(body.reason)");
   expect(html).toContain(': "No answer"');
 });
+
+test("shows read-only pipeline and reminders panels and renders them as text", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).toContain("<h2>Last pipeline run</h2>");
+  expect(body).toContain("<h2>Upcoming in 48 hours</h2>");
+  expect(body).toContain('endpoint: "/api/v1/pipeline/last-run"');
+  expect(body).toContain('endpoint: "/api/v1/records/upcoming?hours=48"');
+  expect(body).toContain('status.textContent = "No runs yet."');
+  expect(body).not.toContain("innerHTML");
+});

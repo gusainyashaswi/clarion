@@ -118,6 +118,7 @@ export type RecordListOptions = {
   limit: number;
   includeDuplicates?: boolean;
   includeReviewedDuplicates?: boolean;
+  until?: Date | null;
 };
 type RecordQuery = RecordListOptions & { userId: string; now: Date };
 export type ReviewAction = "dismiss_duplicate" | "mark_reviewed";
@@ -179,7 +180,7 @@ export function mergeActiveCorrections<T extends EventView | OpportunityView>(
 }
 
 export async function readEvents({
-  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
+  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false, until = null,
 }: RecordQuery) {
   const { prisma } = await import("@clarion/database");
   const rows = await prisma.$queryRaw<ListedRecord<EventView>[]>`
@@ -198,6 +199,7 @@ export async function readEvents({
       AND (${timeScope}::text = 'any'
         OR (${timeScope}::text = 'upcoming' AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) >= ${now})
         OR (${timeScope}::text = 'past' AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) < ${now}))
+      AND (${until}::timestamptz IS NULL OR COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) <= ${until})
     ORDER BY COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at), r.id
     LIMIT ${limit}
   `;
@@ -205,10 +207,10 @@ export async function readEvents({
 }
 
 export async function readOpportunities({
-  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
+  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false, until = null,
 }: RecordQuery) {
   const { prisma } = await import("@clarion/database");
-  const rows = await prisma.$queryRaw<ListedRecord<OpportunityView>[]>`
+  const rows = await prisma.$queryRaw<(ListedRecord<OpportunityView> & { effectiveDeadline: Date | null })[]>`
     WITH candidates AS (
       SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
         r.review_status AS "reviewStatus", r.source_message_id AS "sourceMessageId",
@@ -237,11 +239,12 @@ export async function readOpportunities({
       FROM candidates
     )
     SELECT id, name, organizer, "timezoneName", "registrationUrl", "reviewStatus", "sourceMessageId",
-      "applicationDeadline", "applicationDeadlineDate", corrections
+      "applicationDeadline", "applicationDeadlineDate", corrections, deadline AS "effectiveDeadline"
     FROM dated
-    WHERE ${timeScope}::text = 'any'
+    WHERE (${timeScope}::text = 'any'
       OR (${timeScope}::text = 'upcoming' AND deadline >= ${now})
-      OR (${timeScope}::text = 'past' AND deadline < ${now})
+      OR (${timeScope}::text = 'past' AND deadline < ${now}))
+      AND (${until}::timestamptz IS NULL OR deadline <= ${until})
     ORDER BY deadline ASC NULLS LAST, id
     LIMIT ${limit}
   `;
