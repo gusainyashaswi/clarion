@@ -6,180 +6,278 @@
   <title>Clarion development test page</title>
   <style>
     :root {
-      color-scheme: light;
-      font-family: system-ui, sans-serif;
-      color: #17242c;
-      background: #f2f6f6;
+      color-scheme: light dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --canvas: #edf1f5;
+      --surface: #ffffff;
+      --inset: #f5f7fa;
+      --text: #182534;
+      --muted: #485b6e;
+      --border: #c9d3dc;
+      --control: #758799;
+      --accent: #145f52;
+      --on-accent: #ffffff;
+      --focus: #145caa;
+      --success: #135b3a;
+      --success-bg: #dff4e8;
+      --warning: #694400;
+      --warning-bg: #fff0cc;
+      --error: #982b2b;
+      --error-bg: #fde8e7;
+      --neutral: #435365;
+      --neutral-bg: #edf1f5;
+      color: var(--text);
+      background: var(--canvas);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #111820;
+        --surface: #1a2530;
+        --inset: #202e3a;
+        --text: #edf3f8;
+        --muted: #b7c7d6;
+        --border: #374b5d;
+        --control: #7c92a7;
+        --accent: #89dcc7;
+        --on-accent: #102d29;
+        --focus: #91c6ff;
+        --success: #a6e6bc;
+        --success-bg: #204636;
+        --warning: #ffe0a0;
+        --warning-bg: #4c3920;
+        --error: #ffb9b6;
+        --error-bg: #512b30;
+        --neutral: #d2dce6;
+        --neutral-bg: #313f4f;
+      }
     }
 
     * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.5; }
+    main { width: min(calc(100% - 2rem), 1100px); margin: clamp(1.25rem, 4vw, 3rem) auto; }
+    header { padding: 1rem 0 1.5rem; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; }
+    h1 { margin: 0 0 .35rem; font-size: clamp(1.85rem, 4vw, 2.6rem); line-height: 1.15; }
+    h2 { margin: 0; font-size: 1.15rem; }
+    h3 { margin: 1rem 0 .35rem; font-size: 1rem; }
+    header p, .description { margin: .2rem 0 0; color: var(--muted); }
+    .description, .meta, [role="status"] { font-size: .875rem; }
+    .dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .column { display: grid; align-content: start; gap: 1rem; min-width: 0; }
 
-    main {
-      width: min(100% - 2rem, 38rem);
-      margin: clamp(1.5rem, 6vw, 4rem) auto;
+    @media (width > 900px) {
+      .dashboard { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); }
     }
 
-    h1 { margin: .4rem 0 1rem; font-size: clamp(1.8rem, 5vw, 2.5rem); }
-    h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
-
-    header p { margin: 0; color: #40545d; }
-
-    section, .status, .actions {
-      margin-top: 1rem;
-      padding: 1rem;
-      background: #fff;
-      border: 1px solid #c8d7d9;
-      border-radius: .65rem;
+    section {
+      padding: 1.15rem;
+      border: 1px solid var(--border);
+      border-radius: .75rem;
+      background: var(--surface);
+      overflow-wrap: anywhere;
     }
 
-    .status { border-left: .3rem solid #276f65; }
-    .status p { margin: .3rem 0 0; overflow-wrap: anywhere; }
+    [role="status"] { margin: .75rem 0 0; color: var(--muted); }
+    [role="status"]:empty { margin: 0; }
+    [role="status"].error { color: var(--error); }
 
     form {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: .75rem;
+      align-items: end;
+      margin-top: .9rem;
     }
 
     #records form[hidden] { display: none; }
-    #records form { margin: .5rem 0; }
+    #records form { margin: .75rem 0 0; padding: .75rem; background: var(--inset); border-radius: .5rem; }
+    .field { display: grid; gap: .25rem; min-width: 0; }
+    label { font-size: .875rem; font-weight: 600; }
+    .check { display: flex; align-items: center; gap: .5rem; }
+    section > .check { margin-top: .8rem; }
+    form > .check, form > button:only-of-type { grid-column: 1 / -1; }
 
-    label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
-
-    input, button, .button {
+    input, select, button, .button {
       font: inherit;
-      padding: .55rem .7rem;
-      border: 1px solid #72888b;
-      border-radius: .35rem;
+      padding: .5rem .65rem;
+      border: 1px solid var(--control);
+      border-radius: .45rem;
     }
 
-    input { width: 100%; background: #fff; color: inherit; }
-
+    input, select { width: 100%; background: var(--inset); color: var(--text); }
+    input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
     button, .button {
       justify-self: start;
       display: inline-block;
-      background: #205f56;
-      color: #fff;
-      border-color: #205f56;
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+      font-weight: 600;
       text-decoration: none;
       cursor: pointer;
     }
 
-    button:disabled { opacity: .65; cursor: wait; }
-    :focus-visible { outline: .18rem solid #975600; outline-offset: .18rem; }
-    .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
-    .secondary { background: #fff; color: #17483f; }
-    #result, #accounts-status { margin: 0; overflow-wrap: anywhere; }
-    #accounts { list-style: none; margin: 0; padding: 0; }
-    #accounts li + li { border-top: 1px solid #c8d7d9; padding-top: .75rem; margin-top: .75rem; }
-    #accounts li { overflow-wrap: anywhere; }
-    #accounts p { margin: .3rem 0; }
-    #accounts button { margin-top: .4rem; }
+    .secondary { background: var(--surface); color: var(--neutral); border-color: var(--control); }
+    button:disabled { opacity: .65; cursor: not-allowed; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .85rem; }
+    ul { list-style: none; margin: .55rem 0 0; padding: 0; }
+    li { padding: .65rem 0; }
+    li + li { border-top: 1px solid var(--border); }
+    li p, #ask-answer p { margin: .25rem 0; }
+    li button { margin-top: .35rem; }
+    .meta, small { color: var(--muted); }
+    .badge { display: inline-block; padding: .12rem .45rem; border-radius: 1rem; font-size: .8rem; font-weight: 650; }
+    .badge.success { color: var(--success); background: var(--success-bg); }
+    .badge.warning { color: var(--warning); background: var(--warning-bg); }
+    .badge.error { color: var(--error); background: var(--error-bg); }
+    .badge.neutral { color: var(--neutral); background: var(--neutral-bg); }
+    summary { cursor: pointer; }
+    summary .meta { display: block; }
+    .excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+    details[open] .excerpt, details:focus-within .excerpt { display: block; overflow: visible; }
 
-    @media (max-width: 32rem) { form { grid-template-columns: 1fr; } }
+    @media (max-width: 480px) { form { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <p>Development test page. Not available in production.</p>
       <h1>Clarion test page</h1>
+      <p>Development test page. Not available in production.</p>
     </header>
 
-    <div class="status">
-      <strong>Session</strong>
-      <p id="session" role="status">Checking session…</p>
+    <div class="dashboard">
+      <div class="column">
+        <section>
+          <h2>Session</h2>
+          <p class="description">See which Clarion account is signed in.</p>
+          <p id="session" role="status" aria-live="polite">Checking session…</p>
+          <div class="actions">
+            <button id="logout" class="secondary" type="button">Log out</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Register</h2>
+          <p class="description">Create a Clarion account for local testing.</p>
+          <form id="register" method="post">
+            <div class="field">
+              <label for="register-email">Email</label>
+              <input id="register-email" name="email" type="email" required maxlength="254" autocomplete="email">
+            </div>
+            <div class="field">
+              <label for="register-password">Password</label>
+              <input id="register-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+            </div>
+            <button type="submit">Register</button>
+          </form>
+        </section>
+
+        <section>
+          <h2>Log in</h2>
+          <p class="description">Sign in to view your connected accounts and records.</p>
+          <form id="login" method="post">
+            <div class="field">
+              <label for="login-email">Email</label>
+              <input id="login-email" name="email" type="email" required maxlength="254" autocomplete="email">
+            </div>
+            <div class="field">
+              <label for="login-password">Password</label>
+              <input id="login-password" name="password" type="password" required maxlength="128" autocomplete="current-password">
+            </div>
+            <button type="submit">Log in</button>
+          </form>
+        </section>
+
+        <section>
+          <h2>Connected accounts</h2>
+          <p class="description">Manage Google connections and review their granted scopes.</p>
+          <p id="accounts-status" role="status" aria-live="polite">Checking connected accounts…</p>
+          <ul id="accounts"></ul>
+          <div class="actions">
+            <a class="button" href="/api/v1/accounts/google/connect">Connect Google</a>
+          </div>
+        </section>
+
+        <section>
+          <h2>Messages</h2>
+          <p class="description">See how many messages are pending, processed, or failed.</p>
+          <p id="messages-summary" role="status" aria-live="polite"></p>
+        </section>
+
+        <section>
+          <h2>Last result</h2>
+          <p class="description">See the response from your most recent action.</p>
+          <p id="result" role="status" aria-live="polite">No actions yet.</p>
+        </section>
+      </div>
+
+      <div class="column">
+        <section id="last-pipeline-run">
+          <h2>Last pipeline run</h2>
+          <p class="description">Review the latest run and its step counts.</p>
+          <p id="pipeline-status" role="status" aria-live="polite"></p>
+          <ul id="pipeline-steps"></ul>
+        </section>
+
+        <section id="upcoming-reminders">
+          <h2>Upcoming in 48 hours</h2>
+          <p class="description">See events and opportunity deadlines due soon.</p>
+          <p id="reminders-status" role="status" aria-live="polite"></p>
+          <ul id="reminders"></ul>
+        </section>
+
+        <section id="records">
+          <h2>Records</h2>
+          <p class="description">Review upcoming records and correct their details.</p>
+          <label for="show-duplicates" class="check"><input id="show-duplicates" type="checkbox"> Show flagged duplicates</label>
+          <p id="records-status" role="status" aria-live="polite"></p>
+          <h3>Upcoming events</h3>
+          <ul id="events"></ul>
+          <h3>Upcoming opportunity deadlines</h3>
+          <ul id="opportunities"></ul>
+        </section>
+
+        <section id="search">
+          <h2>Search</h2>
+          <p class="description">Find matches by keyword and source.</p>
+          <form id="search-form" method="get" action="/api/v1/search">
+            <div class="field">
+              <label for="search-query">Search messages</label>
+              <input id="search-query" name="q" type="search" required maxlength="200">
+            </div>
+            <div class="field">
+              <label for="search-source">Source</label>
+              <select id="search-source" name="source">
+                <option value="message">Messages</option>
+                <option value="event">Events</option>
+                <option value="opportunity">Opportunities</option>
+              </select>
+            </div>
+            <label for="search-duplicates" class="check"><input id="search-duplicates" name="includeDuplicates" type="checkbox"> Include flagged duplicates</label>
+            <button type="submit">Search</button>
+          </form>
+          <p id="search-status" role="status" aria-live="polite"></p>
+          <ul id="search-results"></ul>
+        </section>
+
+        <section id="ask">
+          <h2>Ask</h2>
+          <p class="description">Ask a question about your records and see the cited sources.</p>
+          <form id="ask-form" method="post">
+            <div class="field">
+              <label for="ask-question">Question</label>
+              <input id="ask-question" name="question" type="text" required maxlength="500">
+            </div>
+            <label for="ask-follow-up" class="check"><input id="ask-follow-up" name="followUp" type="checkbox"> Follow-up to my last question</label>
+            <button type="submit">Ask</button>
+          </form>
+          <p id="ask-status" role="status" aria-live="polite"></p>
+          <div id="ask-answer"></div>
+        </section>
+      </div>
     </div>
-
-    <section>
-      <h2>Register</h2>
-      <form id="register" method="post">
-        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-        <label>Password<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
-        <button type="submit">Register</button>
-      </form>
-    </section>
-
-    <section>
-      <h2>Log in</h2>
-      <form id="login" method="post">
-        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-        <label>Password<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
-        <button type="submit">Log in</button>
-      </form>
-    </section>
-
-    <div class="actions">
-      <button id="logout" class="secondary" type="button">Log out</button>
-      <a class="button" href="/api/v1/accounts/google/connect">Connect Google</a>
-    </div>
-
-    <section>
-      <h2>Connected accounts</h2>
-      <p id="accounts-status" role="status">Checking connected accounts…</p>
-      <ul id="accounts"></ul>
-    </section>
-
-    <section>
-      <h2>Messages</h2>
-      <p id="messages-summary" role="status"></p>
-    </section>
-
-    <section id="records">
-      <h2>Records</h2>
-      <label><input id="show-duplicates" type="checkbox"> Show flagged duplicates</label>
-      <p id="records-status" role="status"></p>
-      <h3>Upcoming events</h3>
-      <ul id="events"></ul>
-      <h3>Upcoming opportunity deadlines</h3>
-      <ul id="opportunities"></ul>
-    </section>
-
-    <section id="search">
-      <h2>Search</h2>
-      <form id="search-form" method="get" action="/api/v1/search">
-        <label>Search messages<input name="q" type="search" required maxlength="200"></label>
-        <label>Source
-          <select name="source">
-            <option value="message">Messages</option>
-            <option value="event">Events</option>
-            <option value="opportunity">Opportunities</option>
-          </select>
-        </label>
-        <label><input name="includeDuplicates" type="checkbox"> Include flagged duplicates</label>
-        <button type="submit">Search</button>
-      </form>
-      <p id="search-status" role="status"></p>
-      <ul id="search-results"></ul>
-    </section>
-
-    <section id="ask">
-      <h2>Ask</h2>
-      <form id="ask-form" method="post">
-        <label>Question<input name="question" type="text" required maxlength="500"></label>
-        <label><input name="followUp" type="checkbox"> Follow-up to my last question</label>
-        <button type="submit">Ask</button>
-      </form>
-      <p id="ask-status" role="status"></p>
-      <div id="ask-answer"></div>
-    </section>
-
-    <section id="last-pipeline-run">
-      <h2>Last pipeline run</h2>
-      <p id="pipeline-status" role="status"></p>
-      <ul id="pipeline-steps"></ul>
-    </section>
-
-    <section id="upcoming-reminders">
-      <h2>Upcoming in 48 hours</h2>
-      <p id="reminders-status" role="status"></p>
-      <ul id="reminders"></ul>
-    </section>
-
-    <section>
-      <h2>Last result</h2>
-      <p id="result" role="status">No actions yet.</p>
-    </section>
   </main>
 
   <script>
@@ -228,33 +326,54 @@
       return { response, body };
     }
 
+    const badgeTones = new Map([
+      ["succeeded", "success"], ["answered", "success"], ["active", "success"], ["ok", "success"],
+      ["partial", "warning"], ["pending", "warning"], ["possible_duplicate", "warning"],
+      ["failed", "error"], ["error", "error"],
+    ]);
+    function badge(value, status = value) {
+      const element = document.createElement("span");
+      element.className = `badge ${badgeTones.get(status) ?? "neutral"}`;
+      element.textContent = value;
+      return element;
+    }
+
     let dashboardRequest = 0;
     function renderPipelineSummary(run) {
       const status = document.querySelector("#pipeline-status");
       if (!run) {
-        status.textContent = "No runs yet.";
+        const empty = document.createElement("span");
+        empty.title = "No runs yet.";
+        empty.textContent = "No pipeline runs yet.";
+        status.replaceChildren(empty);
         return;
       }
       const finished = run.finishedAt ? dateTimeFormat.format(new Date(run.finishedAt)) : "";
-      status.textContent = [run.trigger, run.status, finished].filter(Boolean).join(" · ");
+      status.replaceChildren(`${run.trigger} · `, badge(run.status), finished ? ` · ${finished}` : "");
       const steps = document.querySelector("#pipeline-steps");
       for (const [name, step] of Object.entries(run.steps)) {
         const item = document.createElement("li");
         const counts = Object.entries(step.counts).map(([key, count]) => `${key} ${count}`);
-        item.textContent = [name, step.status, ...counts].join(" · ");
+        item.append(`${name} · `, badge(step.status), counts.length ? ` · ${counts.join(" · ")}` : "");
         steps.append(item);
       }
     }
 
     function renderReminders(items) {
       document.querySelector("#reminders-status").textContent =
-        items.length === 1 ? "1 upcoming item" : `${items.length} upcoming items`;
+        items.length === 0 ? "No upcoming items in the next 48 hours."
+        : items.length === 1 ? "1 upcoming item" : `${items.length} upcoming items`;
       const reminders = document.querySelector("#reminders");
       for (const entry of items) {
         const item = document.createElement("li");
         const format = entry.deadlineKind === "date" ? dateFormat : dateTimeFormat;
         const label = entry.kind === "event" ? "event" : "opportunity deadline";
-        item.textContent = `${entry.name} · ${format.format(new Date(entry.time))} · ${label}`;
+        const name = document.createElement("strong");
+        name.textContent = entry.name;
+        const meta = document.createElement("p");
+        meta.className = "meta";
+        meta.textContent = `${format.format(new Date(entry.time))} · ${label}`;
+        item.append(name, meta);
         reminders.append(item);
       }
     }
@@ -270,6 +389,7 @@
       await Promise.all(panels.map(async ({ endpoint, status, list, render }) => {
         const feedback = document.querySelector(status);
         document.querySelector(list).replaceChildren();
+        feedback.classList.remove("error");
         feedback.textContent = "Loading…";
         try {
           const { response, body } = await api(endpoint);
@@ -277,10 +397,14 @@
           if (response.ok) {
             render(body);
           } else {
+            feedback.classList.toggle("error", response.status !== 401);
             feedback.textContent = response.status === 401 ? "Log in to see this panel." : "Could not load this panel.";
           }
         } catch {
-          if (request === dashboardRequest) feedback.textContent = "Could not load this panel.";
+          if (request === dashboardRequest) {
+            feedback.classList.add("error");
+            feedback.textContent = "Could not load this panel.";
+          }
         }
       }));
     }
@@ -338,6 +462,7 @@
       const request = ++askRequest;
       askButton.disabled = true;
       askAnswer.replaceChildren();
+      askStatus.classList.remove("error");
       askStatus.textContent = "Asking…";
       try {
         const { response, body } = await api("/api/v1/assistant/answer", {
@@ -353,19 +478,23 @@
         }
         if (!response.ok) {
           const code = body?.error?.code;
+          askStatus.classList.add("error");
           askStatus.textContent = typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code) ? code : "ASK_REQUEST_FAILED";
         } else if (body?.outcome === "answered") {
           renderAnswer(body);
-          askStatus.textContent = "answered";
+          askStatus.replaceChildren(badge("answered"));
         } else if (body?.outcome === "no_answer") {
           const reason = noAnswerReasons.get(body.reason);
-          askStatus.textContent = reason ? `no_answer · ${reason}` : "No answer";
+          const label = reason ? "no_answer" : "No answer";
+          askStatus.replaceChildren(badge(label, "no_answer"), reason ? ` · ${reason}` : "");
         } else {
+          askStatus.classList.add("error");
           askStatus.textContent = "ASK_REQUEST_FAILED";
         }
       } catch {
         if (request === askRequest) {
           askAnswer.replaceChildren();
+          askStatus.classList.add("error");
           askStatus.textContent = "ASK_REQUEST_FAILED";
         }
       } finally {
@@ -378,6 +507,7 @@
       event.preventDefault();
       const request = ++searchRequest;
       searchResults.replaceChildren();
+      searchStatus.classList.remove("error");
       searchStatus.textContent = "Searching…";
       const query = new URLSearchParams({
         q: searchForm.elements.q.value,
@@ -390,6 +520,7 @@
           return;
         }
         if (!response.ok || !Array.isArray(body?.results)) {
+          searchStatus.classList.add("error");
           searchStatus.textContent = body?.error?.code ?? "SEARCH_REQUEST_FAILED";
           return;
         }
@@ -397,23 +528,31 @@
           const item = document.createElement("li");
           const subject = document.createElement("strong");
           subject.textContent = match.subject || "(No subject)";
-          const details = document.createElement("p");
+          const details = document.createElement("details");
+          const summary = document.createElement("summary");
+          const meta = document.createElement("span");
+          meta.className = "meta";
           const sent = dateTimeFormat.format(new Date(match.sentAt));
-          details.textContent = match.classification ? `${sent} · ${match.classification.category}` : sent;
-          const excerpt = document.createElement("p");
+          meta.textContent = match.classification ? `${sent} · ${match.classification.category}` : sent;
+          const excerpt = document.createElement("span");
+          excerpt.className = "excerpt meta";
           excerpt.textContent = match.excerpt;
-          item.append(subject, details, excerpt);
+          summary.append(subject, meta, excerpt);
+          details.append(summary);
+          item.append(details);
           searchResults.append(item);
         }
         searchStatus.textContent = `${body.results.length} ${body.results.length === 1 ? "result" : "results"}`;
       } catch {
         if (request === searchRequest) {
+          searchStatus.classList.add("error");
           searchStatus.textContent = "SEARCH_REQUEST_FAILED";
         }
       }
     });
 
     async function refreshSession() {
+      session.classList.remove("error");
       try {
         const { response, body } = await api("/api/v1/auth/me");
         if (response.status === 401) {
@@ -421,9 +560,11 @@
         } else if (response.status === 200 && typeof body?.user?.email === "string") {
           session.textContent = body.user.email;
         } else {
+          session.classList.add("error");
           session.textContent = "Could not check the session.";
         }
       } catch {
+        session.classList.add("error");
         session.textContent = "Could not check the session.";
       }
     }
@@ -431,6 +572,7 @@
     async function refreshAccounts() {
       const request = ++accountsRequest;
       accounts.replaceChildren();
+      accountsStatus.classList.remove("error");
       accountsStatus.textContent = "Checking connected accounts…";
       try {
         const { response, body } = await api("/api/v1/accounts");
@@ -442,6 +584,7 @@
           return;
         }
         if (!response.ok || !Array.isArray(body?.accounts)) {
+          accountsStatus.classList.add("error");
           accountsStatus.textContent = "Could not load connected accounts.";
           return;
         }
@@ -451,7 +594,7 @@
           const email = document.createElement("strong");
           email.textContent = account.email;
           const status = document.createElement("p");
-          status.textContent = `Status: ${account.status}`;
+          status.append(badge(account.status));
           const scopes = document.createElement("p");
           scopes.textContent = `Scopes: ${account.grantedScopes.join(", ")}`;
           item.append(email, status, scopes);
@@ -471,6 +614,7 @@
       } catch {
         if (request === accountsRequest) {
           accounts.replaceChildren();
+          accountsStatus.classList.add("error");
           accountsStatus.textContent = "Could not load connected accounts.";
         }
       }
@@ -486,7 +630,10 @@
         }
         const { pending, processed, failed, total } = body.summary;
         if ([pending, processed, failed, total].every(Number.isSafeInteger)) {
-          messagesSummary.textContent = `Pending: ${pending} · Processed: ${processed} · Failed: ${failed} · Total: ${total}`;
+          messagesSummary.replaceChildren(
+            badge(`Pending: ${pending}`, "pending"), ` · Processed: ${processed} · `,
+            badge(`Failed: ${failed}`, "failed"), ` · Total: ${total}`,
+          );
         }
       } catch {
         // Leave the counts blank if the summary could not be loaded.
@@ -504,7 +651,7 @@
       },
     };
 
-    function addCorrectionControl(item, record, kind) {
+    function addCorrectionControl(item, record, kind, position) {
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "secondary";
@@ -522,13 +669,21 @@
         option.textContent = title;
         field.append(option);
       }
-      fieldLabel.append(field);
+      field.id = `correction-${kind}-${position}-field`;
+      fieldLabel.htmlFor = field.id;
 
       const valueLabel = document.createElement("label");
       valueLabel.textContent = "Value";
       const value = document.createElement("input");
       value.type = "text";
-      valueLabel.append(value);
+      value.id = `correction-${kind}-${position}-value`;
+      valueLabel.htmlFor = value.id;
+      const fieldControl = document.createElement("div");
+      fieldControl.className = "field";
+      fieldControl.append(fieldLabel, field);
+      const valueControl = document.createElement("div");
+      valueControl.className = "field";
+      valueControl.append(valueLabel, value);
       function updateValue() {
         value.value = record[field.value] ?? "";
         value.required = field.value === "name" || field.value === "startsAt";
@@ -573,12 +728,12 @@
           field.focus();
         }
       });
-      form.append(fieldLabel, valueLabel, save, revert);
+      form.append(fieldControl, valueControl, save, revert);
       item.append(" ", toggle, form);
     }
 
     function renderRecords(records, kind, list) {
-      for (const record of records) {
+      for (const [position, record] of records.entries()) {
         const item = document.createElement("li");
         const when = record.deadlineKind === "date"
           ? dateFormat.format(new Date(record.applicationDeadlineDate))
@@ -597,9 +752,9 @@
             }, "Marked reviewed", false);
             await refreshRecords();
           });
-          item.append(" ", button);
+          item.append(" ", badge(record.reviewStatus), " ", button);
         }
-        addCorrectionControl(item, record, kind);
+        addCorrectionControl(item, record, kind, position);
         list.append(item);
       }
     }
@@ -607,6 +762,7 @@
     async function refreshRecords() {
       const request = ++recordsRequest;
       const query = `limit=10&includeDuplicates=${showDuplicates.checked}`;
+      recordsStatus.classList.remove("error");
       recordsStatus.textContent = "Loading records…";
       for (const { list } of recordLists) {
         list.replaceChildren();
@@ -625,6 +781,7 @@
         if (!results.every(({ response, body }, index) =>
           response.ok && Array.isArray(body?.[recordLists[index].endpoint])
         )) {
+          recordsStatus.classList.add("error");
           recordsStatus.textContent = "Could not load records.";
           return;
         }
@@ -634,6 +791,7 @@
         });
       } catch {
         if (request === recordsRequest) {
+          recordsStatus.classList.add("error");
           recordsStatus.textContent = "Could not load records.";
         }
       }
@@ -651,8 +809,10 @@
           : typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code)
             ? code
             : "Request failed";
-        result.textContent = `HTTP ${response.status} · ${outcome}`;
+        result.classList.toggle("error", !response.ok);
+        result.replaceChildren(`HTTP ${response.status} · `, badge(outcome, response.ok ? "ok" : "error"));
       } catch {
+        result.classList.add("error");
         result.textContent = "Could not complete the request.";
       } finally {
         if (checkSession) {

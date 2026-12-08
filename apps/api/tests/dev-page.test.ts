@@ -48,8 +48,8 @@ test("never includes configured secret values in the page", async () => {
 
 test("has no external script or stylesheet references", async () => {
   const { body } = await getDevPage("development");
-  expect(body).not.toMatch(/\bsrc\s*=\s*["']?\s*(?:https?:)?\/\//i);
-  expect(body).not.toMatch(/<link\b(?=[^>]*\brel\s*=\s*["']?stylesheet)(?=[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\/)/i);
+  expect(body).not.toMatch(/\b(?:src|href)\s*=\s*["']?\s*(?:https?:)?\/\//i);
+  expect(body).not.toMatch(/<(?:script|link)\b[^>]*\b(?:src|href)\s*=/i);
 });
 
 test.each(["production", "test"] as const)("returns the normal JSON 404 in %s", async (environment) => {
@@ -130,6 +130,33 @@ test("shows read-only pipeline and reminders panels and renders them as text", a
   expect(body).toContain("<h2>Upcoming in 48 hours</h2>");
   expect(body).toContain('endpoint: "/api/v1/pipeline/last-run"');
   expect(body).toContain('endpoint: "/api/v1/records/upcoming?hours=48"');
-  expect(body).toContain('status.textContent = "No runs yet."');
+  expect(body).toContain('empty.title = "No runs yet."');
+  expect(body).toContain("No pipeline runs yet.");
+  expect(body).toContain("No upcoming items in the next 48 hours.");
   expect(body).not.toContain("innerHTML");
+});
+
+test("provides responsive themes and polite status announcements", () => {
+  const html = readFileSync(new URL("../public/dev.html", import.meta.url), "utf8");
+  const statusRegions = [...html.matchAll(/<[^>]+role="status"[^>]*>/g)];
+  expect(statusRegions).not.toHaveLength(0);
+  for (const [region] of statusRegions) {
+    expect(region).toContain('aria-live="polite"');
+  }
+  expect(html).toMatch(/color-scheme:\s*light dark/);
+  expect(html).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)/);
+  expect(html).toMatch(/@media\s*\(width\s*>\s*900px\)/);
+});
+
+test("associates visible labels with static inputs and inline correction controls", () => {
+  const html = readFileSync(new URL("../public/dev.html", import.meta.url), "utf8");
+  const inputs = [...html.matchAll(/<input\b[^>]*>/g)];
+  expect(inputs).not.toHaveLength(0);
+  for (const [input] of inputs) {
+    const id = input.match(/\sid="([^"]+)"/)?.[1];
+    expect(id, input).toBeDefined();
+    expect(html).toContain(`for="${id}"`);
+  }
+  expect(html).toContain("fieldLabel.htmlFor = field.id");
+  expect(html).toContain("valueLabel.htmlFor = value.id");
 });
