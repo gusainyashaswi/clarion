@@ -195,6 +195,9 @@
           <p class="description">Manage Google connections and review their granted scopes.</p>
           <p id="accounts-status" role="status" aria-live="polite">Checking connected accounts…</p>
           <ul id="accounts"></ul>
+          <h3>Token expiry</h3>
+          <p id="token-expiry-status" role="status" aria-live="polite"></p>
+          <ul id="token-expiry"></ul>
           <div class="actions">
             <a class="button" href="/api/v1/accounts/google/connect">Connect Google</a>
           </div>
@@ -302,6 +305,8 @@
     const result = document.querySelector("#result");
     const accounts = document.querySelector("#accounts");
     const accountsStatus = document.querySelector("#accounts-status");
+    const tokenExpiry = document.querySelector("#token-expiry");
+    const tokenExpiryStatus = document.querySelector("#token-expiry-status");
     const messagesSummary = document.querySelector("#messages-summary");
     const showDuplicates = document.querySelector("#show-duplicates");
     const recordsStatus = document.querySelector("#records-status");
@@ -328,8 +333,8 @@
 
     const badgeTones = new Map([
       ["succeeded", "success"], ["answered", "success"], ["active", "success"], ["ok", "success"],
-      ["partial", "warning"], ["pending", "warning"], ["possible_duplicate", "warning"],
-      ["failed", "error"], ["error", "error"],
+      ["partial", "warning"], ["pending", "warning"], ["possible_duplicate", "warning"], ["soon", "warning"],
+      ["failed", "error"], ["error", "error"], ["expired", "error"],
     ]);
     function badge(value, status = value) {
       const element = document.createElement("span");
@@ -577,8 +582,39 @@
       }
     }
 
+    async function refreshTokenExpiry(request) {
+      tokenExpiry.replaceChildren();
+      tokenExpiryStatus.textContent = "";
+      try {
+        const { response, body } = await api("/api/v1/accounts/token-status");
+        if (request !== accountsRequest || response.status === 401) return;
+        if (!response.ok || !Array.isArray(body?.accounts)) {
+          tokenExpiryStatus.textContent = "Could not load token expiry.";
+          return;
+        }
+        if (body.accounts.some(({ state }) => state === "soon" || state === "expired")) {
+          tokenExpiryStatus.textContent = "Reconnect on this page before the token expires, or the daily run will stop.";
+        }
+        for (const entry of body.accounts) {
+          const item = document.createElement("li");
+          const provider = entry.provider === "gmail" ? "Gmail" : "Google Chat";
+          item.append(`${provider} · `, badge(entry.state));
+          if (entry.daysRemaining !== null && entry.daysIssued !== null) {
+            const timing = document.createElement("span");
+            timing.textContent = ` · ${entry.daysRemaining} ${entry.daysRemaining === 1 ? "day" : "days"} left`
+              + ` · issued ${entry.daysIssued} ${entry.daysIssued === 1 ? "day" : "days"} ago`;
+            item.append(timing);
+          }
+          tokenExpiry.append(item);
+        }
+      } catch {
+        if (request === accountsRequest) tokenExpiryStatus.textContent = "Could not load token expiry.";
+      }
+    }
+
     async function refreshAccounts() {
       const request = ++accountsRequest;
+      void refreshTokenExpiry(request);
       accounts.replaceChildren();
       accountsStatus.classList.remove("error");
       accountsStatus.textContent = "Checking connected accounts…";

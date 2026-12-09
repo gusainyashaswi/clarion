@@ -160,3 +160,13 @@ test("associates visible labels with static inputs and inline correction control
   expect(html).toContain("fieldLabel.htmlFor = field.id");
   expect(html).toContain("valueLabel.htmlFor = value.id");
 });
+
+test("shows read-only token expiry and its reconnect reminder as text", async () => {
+  const { body } = await getDevPage("development");
+  expect(body).toContain("<h3>Token expiry</h3>");
+  expect(body).toContain('api("/api/v1/accounts/token-status")');
+  expect(body).toContain("void refreshTokenExpiry(request)");
+  expect(body).toContain('tokenExpiryStatus.textContent = "Reconnect on this page before the token expires, or the daily run will stop."');
+  expect(body).toContain("badge(entry.state)");
+  expect(body).not.toContain("innerHTML");
+});

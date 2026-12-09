@@ -57,6 +57,15 @@ export async function listAccountsForUser(userId: string) {
   });
 }
 
+export async function listAccountTokenTimestamps(userId: string) {
+  const { prisma } = await import("@clarion/database");
+  return prisma.connectedAccount.findMany({
+    where: { userId },
+    select: { provider: true, status: true, credential: { select: { createdAt: true } } },
+    orderBy: [{ provider: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
+}
+
 export async function findAccountForUser(userId: string, accountId: string) {
   const { prisma } = await import("@clarion/database");
   return prisma.connectedAccount.findUnique({
