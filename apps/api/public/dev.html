@@ -534,6 +534,14 @@
           meta.className = "meta";
           const sent = dateTimeFormat.format(new Date(match.sentAt));
           meta.textContent = match.classification ? `${sent} · ${match.classification.category}` : sent;
+          const isChat = match.source.kind === "chat";
+          meta.append(" · ", badge(isChat ? "Chat" : "Gmail"));
+          if (isChat && match.source.spaceName) {
+            const spaceName = document.createElement("span");
+            spaceName.textContent = match.source.spaceName;
+            meta.append(" · ", spaceName);
+          }
+          if (isChat && match.sender === "unresolved") meta.append(" · Unresolved sender");
           const excerpt = document.createElement("span");
           excerpt.className = "excerpt meta";
           excerpt.textContent = match.excerpt;

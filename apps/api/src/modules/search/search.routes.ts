@@ -7,7 +7,7 @@ import { searchForOwner } from "./search.service.js";
 export const searchRouter: Router = Router();
 
 searchRouter.get("/", requireSession, async (request, response) => {
-  response.json(await searchForOwner(response.locals.user.id, request.query));
+  response.json(await searchForOwner(response.locals.user.id, request.query, { includeChat: true }));
 });
 
 const protectSearchErrors: ErrorRequestHandler = (error: unknown, _request, _response, next) => {

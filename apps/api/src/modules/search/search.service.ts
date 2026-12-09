@@ -23,6 +23,8 @@ const instant = z.union([
   z.iso.datetime({ offset: true, precision: -1 }),
 ]).transform((value) => new Date(value));
 
+const email = z.email();
+
 const endpointFilters = z.object({
   category: categorySchema.optional(),
   status: z.enum(["pending", "processed", "failed"]).optional(),
@@ -76,10 +78,11 @@ export function excerptAround(content: string, terms: readonly string[], maxLeng
 type SearchResult = SearchMessageRow & {
   sender: string;
   excerpt: string;
-  source: { kind: "message" } | { kind: "event" | "opportunity"; recordId: string };
+  source: { kind: "gmail" | "chat"; spaceName: string | null; recordId?: string };
 };
 
-export async function searchForOwner(userId: string, input: unknown) {
+// Only the interactive Search route opts in. Assistant retrieval must not forward Chat content.
+export async function searchForOwner(userId: string, input: unknown, { includeChat = false } = {}) {
   const { q, limit, offset, includeDuplicates, ...rawFilters } = querySchema.parse(input);
   if (q.length > 200) {
     throw new AppError("Search query exceeds 200 characters", 400, "SEARCH_QUERY_TOO_LONG", true);
@@ -90,7 +93,7 @@ export async function searchForOwner(userId: string, input: unknown) {
   }
   const { source, status, category, sentAfter, sentBefore } = filters.data;
   const matches = await searchMessages({
-    userId, query: q, limit, offset,
+    userId, query: q, limit, offset, includeChat,
     filters: { source, processingStatus: status, category, sentAfter, sentBefore, includeDuplicates },
   });
   if (!matches.length) {
@@ -108,9 +111,14 @@ export async function searchForOwner(userId: string, input: unknown) {
     select: { id: true },
   };
   const messages = await prisma.message.findMany({
-    where: { userId, id: { in: matches.map(({ messageId }) => messageId) } },
+    where: {
+      userId, id: { in: matches.map(({ messageId }) => messageId) },
+      source: { userId, ...(includeChat ? {} : { provider: "gmail" }) },
+    },
     select: {
-      id: true, sender: true, content: true,
+      id: true, sender: true, content: true, sourceId: true, metadata: true,
+      source: { select: { provider: true } },
+      sourceSpace: { select: { sourceId: true, displayName: true } },
       eventRecords: source === "event" ? records : false,
       opportunityRecords: source === "opportunity" ? records : false,
     },
@@ -123,11 +131,20 @@ export async function searchForOwner(userId: string, input: unknown) {
       return [];
     }
     const excerpt = excerptAround(message.content, terms);
+    const isChat = message.source.provider === "google_chat";
+    const { metadata } = message;
+    const unresolved = metadata !== null && typeof metadata === "object" &&
+      "unresolvedSender" in metadata && metadata.unresolvedSender === true;
+    const sender = isChat && (unresolved || !email.safeParse(message.sender).success) ? "unresolved" : message.sender;
+    const resultSource: SearchResult["source"] = {
+      kind: isChat ? "chat" : "gmail",
+      spaceName: isChat && message.sourceSpace?.sourceId === message.sourceId ? message.sourceSpace.displayName : null,
+    };
     if (source === "message") {
-      return [{ ...match, sender: message.sender, excerpt, source: { kind: source } }];
+      return [{ ...match, sender, excerpt, source: resultSource }];
     }
     const record = source === "event" ? message.eventRecords?.[0] : message.opportunityRecords?.[0];
-    return record ? [{ ...match, sender: message.sender, excerpt, source: { kind: source, recordId: record.id } }] : [];
+    return record ? [{ ...match, sender, excerpt, source: { ...resultSource, recordId: record.id } }] : [];
   });
   return { results, limit, offset };
 }
