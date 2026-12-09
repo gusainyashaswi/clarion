@@ -3,6 +3,7 @@ import { prisma } from "@clarion/database";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { AppError } from "../src/errors/app-error.js";
 import { runPipeline, syncActiveAccounts, type PipelineStep } from "../src/modules/pipeline/run-pipeline.js";
+import { printPipelineFailure } from "../src/scripts/run-scheduled-pipeline.js";
 import type { runSync } from "../src/modules/sync/sync.service.js";
 
 const lines = vi.hoisted(() => [] as string[]);
@@ -115,7 +116,8 @@ test("records a thrown classification failure without stopping extraction", asyn
   };
   const result = await runPipeline({ now, trigger: "scheduled", steps });
   expect(result).toMatchObject({
-    status: "partial", steps: { classify: { status: "failed", errorCodes: ["PIPELINE_STEP_FAILED"] } },
+    status: "partial", errorCode: "UNKNOWN_STEP_ERROR",
+    steps: { classify: { status: "failed", errorCode: "UNKNOWN_STEP_ERROR" } },
   });
   expect(recorder).toEqual(names);
   expect(JSON.stringify(result)).not.toContain("A private");
@@ -151,7 +153,7 @@ test("marks outright sync and classification failure as failed and still release
     };
   }
   const failure = await runPipeline({ now: startTime(), trigger: "manual", steps });
-  expect(failure).toMatchObject({ status: "failed", errorCode: "PIPELINE_SYNC_AND_CLASSIFICATION_FAILED" });
+  expect(failure).toMatchObject({ status: "failed", errorCode: "FIXTURE_FAILED" });
   expect(recorder).toEqual(names);
   expect((await runPipeline({ now: startTime(), trigger: "manual", steps: stepsFor() })).status).toBe("succeeded");
 });
@@ -176,4 +178,49 @@ test("concurrent calls cannot both acquire the lease", async () => {
     release();
     await first;
   }
+});
+
+test("records a thrown sync code without storing the error text or stack", async () => {
+  const now = startTime();
+  const error = Object.assign(new Error("private fixture https://example.test/secret"), { code: "SYNC_FAILED" });
+  const result = await runPipeline({ now, trigger: "scheduled", steps: [{
+    name: "sync", async run() { throw error; },
+  }] });
+  const row = await prisma.pipelineRun.findFirstOrThrow({ where: { startedAt: now } });
+  expect(result).toMatchObject({ status: "partial", errorCode: "SYNC_FAILED" });
+  expect(row).toMatchObject({ errorCode: "SYNC_FAILED" });
+  expect(row.stepsJson).toEqual({
+    sync: { status: "failed", counts: {}, errorCode: "SYNC_FAILED", errorCodes: ["SYNC_FAILED"] },
+  });
+  const stored = JSON.stringify(row.stepsJson);
+  expect(stored).not.toContain(error.message);
+  expect(stored).not.toContain("https://example.test");
+  expect(stored).not.toContain("stack");
+});
+
+test("records an infrastructure failure under the lock stage", async () => {
+  const now = startTime();
+  vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("private lock failure"));
+  const run = vi.fn();
+  const result = await runPipeline({ now, trigger: "scheduled", steps: [{ name: "sync", run }] });
+  const expected = { lock: { status: "failed", counts: {}, errorCode: "PIPELINE_UNEXPECTED" } };
+  expect(result).toMatchObject({ status: "failed", errorCode: "PIPELINE_UNEXPECTED", steps: expected });
+  expect(await prisma.pipelineRun.findFirst({ where: { startedAt: now } })).toMatchObject({
+    status: "failed", errorCode: "PIPELINE_UNEXPECTED", stepsJson: expected,
+  });
+  expect(run).not.toHaveBeenCalled();
+});
+
+test("prints only the first failure's run-level code, step name, and step code", () => {
+  const output = vi.spyOn(console, "error").mockImplementation(() => {});
+  printPipelineFailure({
+    trigger: "scheduled", status: "partial", runId: "private-id", errorCode: "SYNC_FAILED",
+    steps: {
+      sync: { status: "failed", counts: { failed: 2 }, errorCode: "SYNC_FAILED" },
+      classify: { status: "failed", counts: {}, errorCode: "OTHER_FAILED" },
+    },
+  });
+  expect(output.mock.calls).toEqual([
+    ['{"errorCode":"SYNC_FAILED","step":"sync","stepErrorCode":"SYNC_FAILED"}'],
+  ]);
 });
