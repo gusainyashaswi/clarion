@@ -35,10 +35,11 @@ type MessageSearch = {
   limit: number;
   offset?: number;
   filters?: z.input<typeof filterSchema>;
+  includeChat?: boolean;
 };
 
 export async function searchMessages({
-  userId, query, limit, offset = 0, filters = {},
+  userId, query, limit, offset = 0, filters = {}, includeChat = true,
 }: MessageSearch): Promise<SearchMessageRow[]> {
   if (query.length > 200) {
     throw new AppError("Search query exceeds 200 characters", 400, "SEARCH_QUERY_TOO_LONG", true);
@@ -59,10 +60,12 @@ export async function searchMessages({
       ts_rank(to_tsvector('english', coalesce(m.subject, '') || ' ' || coalesce(m.content, '')), search.query) AS rank,
       CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('category', c.category, 'confidence', c.confidence) END AS classification
     FROM messages m
+    JOIN sources s ON s.id = m.source_id AND s.user_id = m.user_id
     LEFT JOIN message_classifications c ON c.message_id = m.id AND c.user_id = m.user_id
       AND c.classifier_version = 1 AND c.status = 'classified'
     CROSS JOIN (SELECT websearch_to_tsquery('english', ${query}) AS query) search
     WHERE m.user_id = ${userId}::uuid
+      AND (${includeChat} OR s.provider <> 'google_chat')
       AND to_tsvector('english', coalesce(m.subject, '') || ' ' || coalesce(m.content, '')) @@ search.query
       AND (${processingStatus}::"MessageProcessingStatus" IS NULL OR m.processing_status = ${processingStatus}::"MessageProcessingStatus")
       AND (${sentAfter}::timestamptz IS NULL OR m.sent_at >= ${sentAfter}::timestamptz)

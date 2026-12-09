@@ -275,3 +275,25 @@ test("keeps structured filter values out of logs", async () => {
     expect(logs).not.toContain(value);
   }
 });
+
+test("ranks Chat and Gmail together by relevance, recency, and ID", async () => {
+  const owner = await fixture();
+  const source = await prisma.source.create({
+    data: { userId: owner.userId, provider: "google_chat", externalAccountId: randomUUID() },
+  });
+  const chatData = (content: string, at: Date) => ({
+    ...owner.data(null, content, at), sourceId: source.id,
+  });
+  const [relevantChat, newerGmail, newerChat, olderGmail] = await Promise.all([
+    prisma.message.create({ data: chatData("workshop workshop workshop", early) }),
+    prisma.message.create({ data: owner.data(null, "workshop", later) }),
+    prisma.message.create({ data: chatData("workshop", later) }),
+    prisma.message.create({ data: owner.data(null, "workshop", early) }),
+  ]);
+
+  const results = await owner.search("workshop");
+  expect(results.map(({ messageId }) => messageId))
+    .toEqual([relevantChat.id, ...[newerGmail.id, newerChat.id].sort(), olderGmail.id]);
+  expect(results[0].rank).toBeGreaterThan(results[1].rank);
+  expect(results[1].rank).toBe(results[3].rank);
+});
