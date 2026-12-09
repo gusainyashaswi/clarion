@@ -1,13 +1,10 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { runReadinessChecks, type HealthCheck } from "../src/health/index.js";
 import { createApp } from "../src/index.js";
 
-beforeEach(() => vi.stubEnv("DATABASE_URL", "postgresql://localhost:5432/clarion"));
-afterEach(() => vi.unstubAllEnvs());
-
-async function request(path: string, healthChecks: HealthCheck[] = []) {
+async function request(path: string, healthChecks?: HealthCheck[]) {
   const server = createServer(createApp({ healthChecks })).listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
@@ -30,10 +27,10 @@ const failing = {
   check: () => Promise.reject(new Error("secret-host:5432 refused")),
 };
 
-test("reports ready with no checks", async () => {
+test("reports the real database as up", async () => {
   const { status, body } = await request("/ready");
   expect(status).toBe(200);
-  expect(JSON.parse(body)).toEqual({ status: "ready", checks: {} });
+  expect(JSON.parse(body)).toEqual({ status: "ready", checks: { database: "up" } });
 });
 
 test("reports a passing check as up", async () => {
@@ -43,9 +40,9 @@ test("reports a passing check as up", async () => {
 });
 
 test("reports a failing check as down without its error message", async () => {
-  const { status, body } = await request("/ready", [failing]);
+  const { status, body } = await request("/ready", [{ ...failing, name: "database" }]);
   expect(status).toBe(503);
-  expect(JSON.parse(body)).toEqual({ status: "not_ready", checks: { failing: "down" } });
+  expect(JSON.parse(body)).toEqual({ status: "not_ready", checks: { database: "down" } });
   expect(body).not.toContain("secret-host");
 });
 
@@ -85,7 +82,7 @@ test("reports both passing and failing checks", async () => {
 
 test("keeps liveness independent of readiness checks", async () => {
   const check = vi.fn(failing.check);
-  const { status, body } = await request("/health", [{ name: "unused", check }]);
+  const { status, body } = await request("/health", [{ name: "database", check }]);
   expect(status).toBe(200);
   expect(JSON.parse(body)).toEqual({ status: "ok" });
   expect(check).not.toHaveBeenCalled();

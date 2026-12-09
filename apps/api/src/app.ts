@@ -4,7 +4,7 @@ import express from "express";
 import { z } from "zod";
 import { registerDevPage } from "./dev/dev-page.js";
 import { errorHandler, notFoundHandler } from "./errors/error-handler.js";
-import { runReadinessChecks, type HealthCheck } from "./health/index.js";
+import { databaseReadinessCheck, runReadinessChecks, type HealthCheck } from "./health/readiness.js";
 import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { createAssistantRouter } from "./modules/assistant/assistant.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
@@ -15,7 +15,7 @@ import { searchRouter } from "./modules/search/search.routes.js";
 import { syncRouter } from "./modules/sync/sync.routes.js";
 
 export function createApp({
-  healthChecks = [],
+  healthChecks = [databaseReadinessCheck],
   env = loadEnv(),
 }: { healthChecks?: HealthCheck[]; env?: Pick<Env, "NODE_ENV"> } = {}): express.Express {
   const logger = createLogger({ name: "api" });

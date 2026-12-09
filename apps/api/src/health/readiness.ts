@@ -5,6 +5,14 @@ export interface HealthCheck {
   check: () => Promise<void>;
 }
 
+export const databaseReadinessCheck: HealthCheck = {
+  name: "database",
+  async check() {
+    const { prisma } = await import("@clarion/database");
+    await prisma.$queryRaw`SELECT 1`;
+  },
+};
+
 export async function runReadinessChecks(
   checks: HealthCheck[],
   timeoutMs = 2000,
@@ -28,7 +36,7 @@ export async function runReadinessChecks(
     if (result.status === "rejected") {
       ready = false;
       logger ??= createLogger({ name: "api" });
-      logger.warn({ check: name, err: result.reason }, "Readiness check failed");
+      logger.warn({ check: name }, "Readiness check failed");
       return [name, "down"] as const;
     }
     return [name, "up"] as const;
