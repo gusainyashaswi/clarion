@@ -110,7 +110,7 @@ push `main`. Make task commits on task branches.
 
 ## Scheduled pipeline on macOS
 
-The launch agent runs at 06:00 Mac local time. If the Mac sleeps through the
+The launch agent runs at 03:30 Mac local time. If the Mac sleeps through the
 scheduled time, launchd coalesces missed calendar triggers into a single run on
 wake. The pipeline syncs active accounts, classifies messages, extracts events and
 opportunities, then builds both types of record. PostgreSQL must be running and
