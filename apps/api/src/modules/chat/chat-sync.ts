@@ -6,12 +6,14 @@ import { readEnabledChatSpace } from "./chat-messages.js";
 import { normalizeChatMessage } from "./chat-normalize.js";
 
 export async function runChatSync(
-  { userId, now }: { userId: string; now: Date },
+  { userId, now, accountId, trigger = "manual" }: {
+    userId: string; now: Date; accountId?: string; trigger?: "manual" | "scheduled";
+  },
   fetchImpl: typeof fetch = globalThis.fetch,
 ) {
   const { prisma } = await import("@clarion/database");
   const accounts = await prisma.connectedAccount.findMany({
-    where: { userId, provider: "chat", status: "active" },
+    where: { userId, provider: "chat", status: "active", ...(accountId ? { id: accountId } : {}) },
     take: 2,
     select: { id: true, externalAccountId: true },
   });
@@ -19,7 +21,7 @@ export async function runChatSync(
     throw new AppError("Exactly one active Chat account is required", 409, "CHAT_ACCOUNT_REQUIRED", true);
   }
   const [account] = accounts;
-  const run = await createSyncRun({ userId, connectedAccountId: account.id, startedAt: now, trigger: "manual" });
+  const run = await createSyncRun({ userId, connectedAccountId: account.id, startedAt: now, trigger });
   let messagesFetched = 0;
   const logger = createLogger({ name: "api" });
 
