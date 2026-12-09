@@ -6,7 +6,7 @@ const localEnv = { ...oauthTestEnv, DATABASE_URL: "postgresql://localhost:5432/c
 
 test("defaults to development and port 3000", () => {
   expect(loadEnv(localEnv)).toEqual({
-    ...localEnv, NODE_ENV: "development", PORT: 3000, SYNC_INITIAL_WINDOW_DAYS: 30,
+    ...localEnv, NODE_ENV: "development", PORT: 3000, SYNC_INITIAL_WINDOW_DAYS: 30, CHAT_SPACE_NAMES: [],
     AI_PROVIDER: "local", OLLAMA_BASE_URL: "http://localhost:11434", OLLAMA_THINK: "off",
   });
 });
@@ -108,4 +108,12 @@ test("accepts on for Ollama reasoning", () => {
 
 test("rejects an invalid Ollama reasoning setting by name", () => {
   expect(() => loadEnv({ ...localEnv, OLLAMA_THINK: "maybe" })).toThrow(/^OLLAMA_THINK:/);
+});
+
+test.each([
+  ["2025 | Section E,2025 | General"],
+  [" 2025 | Section E , 2025 | General "],
+])("parses the two configured Chat names from %s", (CHAT_SPACE_NAMES) => {
+  expect(loadEnv({ ...localEnv, CHAT_SPACE_NAMES }).CHAT_SPACE_NAMES)
+    .toEqual(["2025 | Section E", "2025 | General"]);
 });

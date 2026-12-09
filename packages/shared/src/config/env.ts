@@ -11,6 +11,7 @@ export const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().trim().min(1),
   GOOGLE_CLIENT_SECRET: z.string().trim().min(1),
   GOOGLE_REDIRECT_URI: z.url(),
+  CHAT_SPACE_NAMES: z.string().default("").transform((value) => value.split(",").map((name) => name.trim()).filter(Boolean)),
   TOKEN_ENCRYPTION_KEY: z.base64().refine(
     (value) => Buffer.from(value, "base64").length === 32,
     "Expected a base64-encoded 32-byte key",

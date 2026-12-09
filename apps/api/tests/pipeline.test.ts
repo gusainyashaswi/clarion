@@ -224,3 +224,30 @@ test("prints only the first failure's run-level code, step name, and step code",
     ['{"errorCode":"SYNC_FAILED","step":"sync","stepErrorCode":"SYNC_FAILED"}'],
   ]);
 });
+
+test("scheduled sync uses only Gmail accounts when an active Chat account exists", async () => {
+  const email = `pipeline-${randomUUID()}@example.test`;
+  const { id: userId } = await prisma.user.create({ data: { email } });
+  fixtureUsers.push(userId);
+  const [gmail, chat] = await Promise.all((["gmail", "chat"] as const).map((provider) =>
+    prisma.connectedAccount.create({ data: {
+      userId, provider, externalAccountId: randomUUID(), email, grantedScopes: [],
+    } }),
+  ));
+  const findMany = prisma.connectedAccount.findMany.bind(prisma.connectedAccount);
+  vi.spyOn(prisma.connectedAccount, "findMany").mockImplementation((args) =>
+    findMany({ ...args, where: { ...args?.where, userId } }),
+  );
+  const sync = vi.fn<typeof runSync>().mockResolvedValue({
+    run: { messagesFetched: 1, messagesStored: 1 }, path: "incremental",
+  } as Awaited<ReturnType<typeof runSync>>);
+  const now = startTime();
+  const result = await runPipeline({ now, trigger: "scheduled", steps: [
+    { name: "sync", run: () => syncActiveAccounts("scheduled", now, sync) },
+  ] });
+  expect(sync.mock.calls).toEqual([[{ accountId: gmail.id, userId, now, trigger: "scheduled" }]]);
+  expect(await prisma.syncRun.count({ where: { connectedAccountId: chat.id } })).toBe(0);
+  expect(result).toMatchObject({ status: "succeeded", steps: {
+    sync: { status: "succeeded", counts: { accounts: 1, synced: 1, messagesFetched: 1, messagesStored: 1, failed: 0 } },
+  } });
+});

@@ -26,7 +26,10 @@ export function invalidOAuthState(): AppError {
   return new AppError("Invalid OAuth state", 400, "OAUTH_STATE_INVALID", true);
 }
 
-export function startGoogleConnect(userId: string) {
+export function startGoogleConnect(
+  userId: string,
+  options?: { scopes: readonly string[]; redirectUri: string },
+) {
   const key = Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64");
   const state = generateState();
   const codeVerifier = generateCodeVerifier();
@@ -34,14 +37,14 @@ export function startGoogleConnect(userId: string) {
     userId, state, codeVerifier, expiresAt: Date.now() + oauthStateLifetimeMs,
   }), key);
   const authorizationUrl = buildAuthorizationUrl({
-    state, codeChallenge: codeChallengeFromVerifier(codeVerifier),
+    state, codeChallenge: codeChallengeFromVerifier(codeVerifier), ...options,
   });
   return { authorizationUrl, cookieValue };
 }
 
-export async function completeGoogleConnect({
-  userId, code, state, cookieValue,
-}: { userId: string; code: string; state: string; cookieValue?: string }) {
+export function validateGoogleConnectState({
+  userId, state, cookieValue,
+}: { userId: string; state: string; cookieValue?: string }) {
   const key = Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64");
   if (!cookieValue) {
     throw invalidOAuthState();
@@ -60,7 +63,14 @@ export async function completeGoogleConnect({
     throw invalidOAuthState();
   }
 
-  const tokens = await exchangeCodeForTokens({ code, codeVerifier: stored.codeVerifier });
+  return { key, codeVerifier: stored.codeVerifier };
+}
+
+export async function completeGoogleConnect({
+  userId, code, state, cookieValue,
+}: { userId: string; code: string; state: string; cookieValue?: string }) {
+  const { key, codeVerifier } = validateGoogleConnectState({ userId, state, cookieValue });
+  const tokens = await exchangeCodeForTokens({ code, codeVerifier });
   if (!tokens.refresh_token) {
     throw new AppError("Reconnect and grant consent to enable offline access", 400, "OAUTH_NO_REFRESH_TOKEN", true);
   }

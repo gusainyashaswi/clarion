@@ -54,7 +54,7 @@ function countedOutcome(counts: Counts, total: number, errorCodes: string[] = []
 export async function syncActiveAccounts(trigger: Trigger, now: Date, sync: typeof runSync = runSync): Promise<StepOutcome> {
   const { prisma } = await import("@clarion/database");
   const accounts = await prisma.connectedAccount.findMany({
-    where: { status: "active" }, select: { id: true, userId: true }, orderBy: { id: "asc" },
+    where: { status: "active", provider: "gmail" }, select: { id: true, userId: true }, orderBy: { id: "asc" },
   });
   const counts = { accounts: accounts.length, synced: 0, failed: 0, messagesFetched: 0, messagesStored: 0 };
   const errorCodes = new Set<string>();
