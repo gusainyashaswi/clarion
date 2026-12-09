@@ -10,7 +10,7 @@ export interface SyncMessageRow extends Pick<NormalizedMessage,
   "externalId" | "conversationId" | "sender" | "recipients" | "subject" | "content" | "metadata"> {
   userId: string;
   sourceId: string;
-  sourceSpaceId: null;
+  sourceSpaceId: string | null;
   sentAt: Date;
   normalizerVersion: number;
 }
@@ -72,7 +72,7 @@ export async function insertMessagesIfAbsent(rows: SyncMessageRow[], store?: Syn
   return (await insertNewMessages(rows, store)).length;
 }
 
-async function insertNewMessages(rows: (SyncMessageRow & {
+export async function insertNewMessages(rows: (SyncMessageRow & {
   processingStatus?: "processed"; processedAt?: Date; processingVersion?: number;
 })[], store: SyncStore) {
   if (!rows.length) {
