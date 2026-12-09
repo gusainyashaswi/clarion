@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { stderr } from "node:process";
 import { createClassifier, createExtractor } from "@clarion/ai";
 import { createLogger, loadEnv } from "@clarion/shared";
+import { runChatSync } from "../chat/chat-sync.js";
 import { classifyMessages } from "../classification/classify-messages.js";
 import { extractMessages } from "../extraction/extract-messages.js";
 import { buildRecords } from "../records/build-records.js";
 import { runSync } from "../sync/sync.service.js";
 
 type Trigger = "scheduled" | "manual";
-type StepName = "sync" | "classify" | "extractEvents" | "extractOpportunities" | "buildEvents" | "buildOpportunities";
+type StepName = "sync" | "chatSync" | "classify" | "extractEvents" | "extractOpportunities" | "buildEvents" | "buildOpportunities";
 const countKeys = [
   "accounts", "synced", "messagesFetched", "messagesStored", "scanned",
   "classified", "extracted", "created", "skipped", "flagged", "failed",
@@ -72,6 +73,29 @@ export async function syncActiveAccounts(trigger: Trigger, now: Date, sync: type
   return countedOutcome(counts, counts.accounts, [...errorCodes]);
 }
 
+export async function syncActiveChatAccounts(now: Date, sync: typeof runChatSync = runChatSync): Promise<StepOutcome> {
+  const { prisma } = await import("@clarion/database");
+  const accounts = await prisma.connectedAccount.findMany({
+    where: { status: "active", provider: "chat", chatSpaceSelections: { some: { enabled: true } } },
+    select: { id: true, userId: true },
+    orderBy: { id: "asc" },
+  });
+  const counts = { accounts: accounts.length, synced: 0, failed: 0, messagesFetched: 0, messagesStored: 0 };
+  const errorCodes = new Set<string>();
+  for (const { id: accountId, userId } of accounts) {
+    try {
+      const run = await sync({ accountId, userId, now, trigger: "scheduled" });
+      counts.synced++;
+      counts.messagesFetched += run.messagesFetched;
+      counts.messagesStored += run.messagesStored;
+    } catch (error) {
+      counts.failed++;
+      errorCodes.add(safeErrorCode(error));
+    }
+  }
+  return countedOutcome(counts, counts.accounts, [...errorCodes]);
+}
+
 function realSteps(trigger: Trigger, now: Date): PipelineStep[] {
   let extractor: ReturnType<typeof createExtractor> | undefined;
   async function extract(kind: "event" | "opportunity") {
@@ -79,8 +103,12 @@ function realSteps(trigger: Trigger, now: Date): PipelineStep[] {
     const counts = await extractMessages({ extractor, kind });
     return countedOutcome(counts, counts.scanned, ["EXTRACTION_ITEMS_FAILED"]);
   }
+  const chatSteps: PipelineStep[] = trigger === "scheduled"
+    ? [{ name: "chatSync", run: () => syncActiveChatAccounts(now) }]
+    : [];
   return [
     { name: "sync", run: () => syncActiveAccounts(trigger, now) },
+    ...chatSteps,
     { name: "classify", async run() {
       const counts = await classifyMessages({ classifier: createClassifier(loadEnv()) });
       return countedOutcome(counts, counts.scanned, ["CLASSIFICATION_ITEMS_FAILED"]);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AppError } from "../../errors/app-error.js";
 import { requireSession } from "../auth/require-session.js";
 
-const stepNames = ["sync", "classify", "extractEvents", "extractOpportunities", "buildEvents", "buildOpportunities"] as const;
+const stepNames = ["sync", "chatSync", "classify", "extractEvents", "extractOpportunities", "buildEvents", "buildOpportunities"] as const;
 const countNames = [
   "accounts", "synced", "messagesFetched", "messagesStored", "scanned", "classified",
   "extracted", "created", "skipped", "flagged", "failed",

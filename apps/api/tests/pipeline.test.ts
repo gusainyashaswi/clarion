@@ -1,12 +1,24 @@
 import { randomUUID } from "node:crypto";
+import * as ai from "@clarion/ai";
 import type { Classifier } from "@clarion/ai";
 import { prisma } from "@clarion/database";
+import { loadEnv } from "@clarion/shared";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { AppError } from "../src/errors/app-error.js";
+import { encryptToken } from "../src/modules/accounts/token-crypto.js";
+import * as classification from "../src/modules/classification/classify-messages.js";
 import { classifyMessages } from "../src/modules/classification/classify-messages.js";
+import * as extraction from "../src/modules/extraction/extract-messages.js";
+import * as records from "../src/modules/records/build-records.js";
 import { runPipeline, syncActiveAccounts, type PipelineStep } from "../src/modules/pipeline/run-pipeline.js";
 import { printPipelineFailure } from "../src/scripts/run-scheduled-pipeline.js";
+import * as gmailSync from "../src/modules/sync/sync.service.js";
 import type { runSync } from "../src/modules/sync/sync.service.js";
+
+vi.mock("@clarion/ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@clarion/ai")>();
+  return { ...actual, createClassifier: vi.fn(actual.createClassifier), createExtractor: vi.fn(actual.createExtractor) };
+});
 
 const lines = vi.hoisted(() => [] as string[]);
 vi.mock("@clarion/shared", async (importOriginal) => {
@@ -41,6 +53,7 @@ async function seedLock(lockedUntil: Date) {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   lines.length = 0;
   await prisma.pipelineRun.deleteMany({ where: { startedAt: { in: fixtureTimes.splice(0) } } });
   await prisma.pipelineLock.deleteMany({ where: { key: "pipeline", lockedUntil: { in: fixtureLocks.splice(0) } } });
@@ -284,4 +297,125 @@ test("scheduled pipeline classifies only Gmail and records zero Chat classificat
   } });
   expect(await prisma.messageClassification.count({ where: { messageId: gmail.id } })).toBe(1);
   expect(await prisma.messageClassification.count({ where: { messageId: chat.id } })).toBe(0);
+});
+
+async function scheduledChatFixture(selections: { externalSpaceId: string; enabled: boolean }[] = []) {
+  const email = `pipeline-${randomUUID()}@example.test`;
+  const { id: userId } = await prisma.user.create({ data: { email } });
+  fixtureUsers.push(userId);
+  const findMany = prisma.connectedAccount.findMany.bind(prisma.connectedAccount);
+  vi.spyOn(prisma.connectedAccount, "findMany").mockImplementation((args) =>
+    findMany({ ...args, where: { ...args?.where, userId } }),
+  );
+  const source = await prisma.source.create({
+    data: { userId, provider: "gmail", externalAccountId: randomUUID() },
+  });
+  const gmail = await prisma.connectedAccount.create({
+    data: { userId, provider: "gmail", externalAccountId: source.externalAccountId, email, grantedScopes: [], sourceId: source.id },
+  });
+  await prisma.message.create({ data: {
+    userId, sourceId: source.id, externalId: "gmail-fixture", sentAt: new Date(),
+    sender: "fixture-gmail", content: "fixture Gmail content",
+  } });
+  for (const selection of selections) {
+    await prisma.connectedAccount.create({
+      data: {
+        userId, provider: "chat", externalAccountId: randomUUID(), email, grantedScopes: [],
+        credential: { create: {
+          encryptedRefreshToken: encryptToken("fixture-refresh", Buffer.from(loadEnv().TOKEN_ENCRYPTION_KEY, "base64")),
+        } },
+        chatSpaceSelections: { create: { ...selection, displayName: "private space display fixture" } },
+      },
+    });
+  }
+  const sync = vi.spyOn(gmailSync, "runSync").mockResolvedValue({
+    run: { messagesFetched: 0, messagesStored: 0 }, path: "incremental",
+  } as Awaited<ReturnType<typeof runSync>>);
+  const classify = vi.fn<Classifier["classify"]>().mockResolvedValue({ category: "general", confidence: 1 });
+  const realClassify = classification.classifyMessages;
+  vi.spyOn(classification, "classifyMessages").mockImplementation((options) => realClassify({ ...options, userId }));
+  vi.mocked(ai.createClassifier).mockReturnValueOnce({ name: "gemini", model: "fixture-only", classify });
+  vi.mocked(ai.createExtractor).mockReturnValueOnce({} as ReturnType<typeof ai.createExtractor>);
+  vi.spyOn(extraction, "extractMessages").mockResolvedValue({ scanned: 0, extracted: 0, failed: 0 });
+  vi.spyOn(records, "buildRecords").mockResolvedValue({ scanned: 0, created: 0, skipped: 0, flagged: 0 });
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error("Unexpected outbound request"));
+  vi.stubGlobal("fetch", fetcher);
+  return { userId, gmailId: gmail.id, sync, classify, fetcher };
+}
+
+const zeroChatCounts = { accounts: 0, synced: 0, failed: 0, messagesFetched: 0, messagesStored: 0 };
+
+test("scheduled Chat sync stores enabled-space messages and records only counts before Gmail-only classification", async () => {
+  const fixture = await scheduledChatFixture([{ externalSpaceId: "spaces/fixture-private", enabled: true }]);
+  fixture.fetcher
+    .mockResolvedValueOnce(Response.json({ access_token: "fixture-access", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ name: "spaces/fixture-private", spaceType: "SPACE" }))
+    .mockResolvedValueOnce(Response.json({ messages: [{
+      name: "spaces/fixture-private/messages/private-message-id", createTime: "2026-12-06T17:00:00Z",
+      sender: { name: "users/fixture-private-sender" }, text: "private Chat content fixture",
+    }] }));
+  const now = startTime();
+  const result = await runPipeline({ now, trigger: "scheduled" });
+  const row = await prisma.pipelineRun.findFirstOrThrow({ where: { startedAt: now } });
+  const step = { status: "succeeded", counts: { accounts: 1, synced: 1, failed: 0, messagesFetched: 1, messagesStored: 1 } };
+  expect(result).toMatchObject({ status: "succeeded", steps: { chatSync: step } });
+  expect(row.stepsJson).toMatchObject({ chatSync: step });
+  expect(Object.keys(row.stepsJson as object)).toContain("chatSync");
+  const stored = await prisma.message.findFirstOrThrow({
+    where: { userId: fixture.userId, source: { provider: "google_chat" } },
+  });
+  expect(await prisma.syncRun.count({ where: { userId: fixture.userId, trigger: "scheduled", status: "succeeded" } })).toBe(1);
+  expect(await prisma.messageClassification.count({ where: { messageId: stored.id } })).toBe(0);
+  expect(fixture.classify.mock.calls).toEqual([[{ subject: null, sender: "fixture-gmail", content: "fixture Gmail content" }]]);
+  expect(fixture.fetcher).toHaveBeenCalledTimes(3);
+  const serialized = JSON.stringify(row.stepsJson) + lines.join("");
+  for (const value of ["private Chat content fixture", "fixture-private-sender", "private space display fixture",
+    "spaces/fixture-private", "private-message-id", stored.id, "fixture-access", "fixture-refresh"]) {
+    expect(serialized).not.toContain(value);
+  }
+});
+
+test("scheduled run records zero Chat accounts and still runs Gmail steps", async () => {
+  const fixture = await scheduledChatFixture();
+  const now = startTime();
+  const result = await runPipeline({ now, trigger: "scheduled" });
+  expect(result).toMatchObject({ status: "succeeded", steps: { chatSync: { status: "succeeded", counts: zeroChatCounts } } });
+  expect(fixture.sync).toHaveBeenCalledExactlyOnceWith({
+    userId: fixture.userId, accountId: fixture.gmailId, now, trigger: "scheduled",
+  });
+  expect(fixture.classify).toHaveBeenCalledTimes(1);
+  expect(fixture.fetcher).not.toHaveBeenCalled();
+});
+
+test("Chat failure records its code and leaves the scheduled run partial with Gmail steps succeeding", async () => {
+  const fixture = await scheduledChatFixture([{ externalSpaceId: "spaces/fixture-private", enabled: true }]);
+  fixture.fetcher.mockResolvedValueOnce(Response.json({ error: "fixture private provider text" }, { status: 403 }));
+  const now = startTime();
+  const result = await runPipeline({ now, trigger: "scheduled" });
+  expect(result).toMatchObject({ status: "partial", errorCode: "OAUTH_REFRESH_FAILED", steps: {
+    sync: { status: "succeeded" },
+    chatSync: { status: "failed", errorCode: "OAUTH_REFRESH_FAILED", counts: {
+      ...zeroChatCounts, accounts: 1, failed: 1,
+    } },
+    classify: { status: "succeeded" },
+  } });
+  expect(fixture.sync).toHaveBeenCalledTimes(1);
+  expect(fixture.classify).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(result)).not.toContain("fixture private provider text");
+});
+
+test("scheduled Chat sync skips disabled selections and never lists direct-message contents", async () => {
+  const fixture = await scheduledChatFixture([
+    { externalSpaceId: "spaces/disabled", enabled: false },
+    { externalSpaceId: "spaces/direct", enabled: true },
+  ]);
+  fixture.fetcher
+    .mockResolvedValueOnce(Response.json({ access_token: "fixture-access", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ name: "spaces/direct", spaceType: "DIRECT_MESSAGE" }));
+  const result = await runPipeline({ now: startTime(), trigger: "scheduled" });
+  expect(result).toMatchObject({ status: "partial", steps: {
+    chatSync: { errorCode: "CHAT_SPACE_INELIGIBLE", counts: { ...zeroChatCounts, accounts: 1, failed: 1 } },
+  } });
+  expect(fixture.fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname))
+    .toEqual(["/token", "/v1/spaces/direct"]);
 });
