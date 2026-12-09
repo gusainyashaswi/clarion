@@ -338,19 +338,64 @@ catch-up run when the Mac wakes. The plist passed `plutil` lint, and
 `launchctl` showed no matching agent at closeout. The developer handles
 installation and removal using the instructions in `DEVELOPMENT.md`.
 
+## Stage 10 · Google Chat integration
+
+**Complete · 2026-12-10** · 518 tests passed, 0 skipped.
+
+| Completed task | Merge commit |
+| --- | --- |
+| 10.1 · Google Chat connection and space selection | `6f8676f` |
+| 10.2 · Read messages from the enabled Chat space | `de46ef9` |
+| 10.3 · Scheduled Chat sync without classification | `92376c1` |
+| 10.4 · Search stored Chat messages with their space name | `27dbd2a` |
+
+Chat uses a separate connected account and redirect URI on the existing
+OAuth client. It requests `chat.spaces.readonly` and
+`chat.messages.readonly`. The Gmail connection is unchanged.
+
+Selection matches exact display names and accepts only the `SPACE` type.
+The developer requested two school spaces and accepted the result.
+**2025 | Section E** matched once and is enabled. **2025 | General**
+matched more than once and remains unselected. Direct messages are never
+selected or read.
+
+The reader pages through the one enabled space and deduplicates by source
+and message ID. It stores each batch in one transaction. The live read
+fetched and stored 370 messages. The 06:00 pipeline runs Chat sync after
+Gmail sync and before classification. The verified scheduled run fetched
+370 Chat messages, stored zero, and left the total at 370.
+
+The developer chose Option A. School Chat content is excluded from
+classification until a separate decision. The classifier's selection
+query excludes Chat for every caller, and the database contains zero Chat
+classifications. Chat messages are excluded from extraction and record
+building. Assistant retrieval excludes Chat before ranking and applying
+its result limit.
+
+The existing search includes Chat results with their stored space name.
+Owner scoping, ranking, and excerpt rules stayed the same. The live
+Messages search returned 15 results, including eight Chat results.
+The sender field is visible only to the owner, as with Gmail. Unresolved
+Chat senders display as `unresolved`, with the sender identifier omitted.
+
 ## Pending issues
 
 - The root `package.json` declares Node.js `>=22.12` because Vitest 5 requires it.
-- Stage 11 must start Gmail restricted-scope verification before production.
+- Stage 11 must start Gmail restricted-scope verification before production. Chat app verification remains open.
 - The readiness runner's logger argument is optional. The HTTP route passes the API logger.
-- Google refresh tokens for external Testing-mode apps with Gmail scopes expire after about seven days. The December 5, 2026 authorization is subject to that limit. After expiry, scheduled sync fails with `GMAIL_UNAUTHORIZED` and records the code in the run log. Reconnect on the development page to resume. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+- Gmail and Chat use Testing-mode refresh tokens that expire about seven days after issue. Gmail was authorized on December 5, 2026, and Chat on December 9, 2026. Reconnect the affected account after signing in on `/dev` when sync reports `GMAIL_UNAUTHORIZED`, `CHAT_UNAUTHORIZED`, or `OAUTH_REFRESH_FAILED`. [Google refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
 - Developer-run live Google disconnect and reconnect are not yet confirmed. Automated revocation and reconnect checks use mocked Google responses.
 - The failed attempts before the diagnostic build have no recorded HTTP status or Gmail error reason. Task 3.3.1 added both diagnostics and verified them with mocked Gmail responses.
 - One live initial sync succeeded. Retry behavior under real Gmail rate limits is still unverified.
 - ISO-8859-1 and other non-UTF-8 bodies are decoded incorrectly. The charset fixture documents the limitation. A later stage will add charset-aware decoding.
 - Search and answering can match visible tracking-looking text in stored content by design. Redaction is deferred and would require a normalizer version bump and reprocessing.
 - Attachment metadata is stored for new messages from Task 4.3 onward. Earlier messages have no attachment rows. Backfilling is deferred unless a later stage needs it.
-- Gmail sync stores added messages. Deletions and label changes are out of scope.
+- Gmail and Chat sync store added messages. Deletions and label changes are out of scope.
+- The second school space, **2025 | General**, remains unselected because the name matches multiple spaces. Resolve it by renaming one space or by adding selection by ID in a later task.
+- Chat content is excluded from Gemini. Enabling classification requires a separate decision after checking the school's policy.
+- Chat sync reads all messages in the enabled space on every run. The work grows with the space. Incremental reads by time are deferred.
+- Search shows the owner-only sender field for school messages. Revisit this if school policy requires a different rule.
+- Direct messages are excluded from all Chat reads.
 - Launch agent installation and the first 06:00 run remain open until the developer confirms the run appears in the last-run panel.
 - Reminders appear only while the development page is open. Email, push, and other notifications are unavailable.
 - The scheduler runs on one Mac. It makes one catch-up run on wake. A run is missed if the Mac stays off past the next run window.
