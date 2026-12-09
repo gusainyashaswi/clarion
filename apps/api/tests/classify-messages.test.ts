@@ -162,3 +162,21 @@ test("keeps the successful result if a concurrent writer attempts to store a lat
   })).resolves.toBe(false);
   expect(await findClassification(message.id)).toEqual(success);
 });
+
+test("passes Gmail messages to the classifier and excludes Google Chat messages", async () => {
+  const { userId } = await fixture();
+  const source = await prisma.source.create({
+    data: { userId, provider: "google_chat", externalAccountId: randomUUID() },
+  });
+  const chat = await prisma.message.create({
+    data: {
+      userId, sourceId: source.id, externalId: randomUUID(), sentAt: new Date(),
+      sender: "users/chat-fixture", subject: null, content: "school Chat fixture",
+    },
+  });
+  const { classifier, classify } = mockClassifier();
+
+  expect(await classifyMessages({ userId, classifier })).toEqual({ scanned: 1, classified: 1, failed: 0 });
+  expect(classify.mock.calls).toEqual([[input]]);
+  expect(await prisma.messageClassification.count({ where: { messageId: chat.id } })).toBe(0);
+});

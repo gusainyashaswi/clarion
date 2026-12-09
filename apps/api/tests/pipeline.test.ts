@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import type { Classifier } from "@clarion/ai";
 import { prisma } from "@clarion/database";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { AppError } from "../src/errors/app-error.js";
+import { classifyMessages } from "../src/modules/classification/classify-messages.js";
 import { runPipeline, syncActiveAccounts, type PipelineStep } from "../src/modules/pipeline/run-pipeline.js";
 import { printPipelineFailure } from "../src/scripts/run-scheduled-pipeline.js";
 import type { runSync } from "../src/modules/sync/sync.service.js";
@@ -250,4 +252,36 @@ test("scheduled sync uses only Gmail accounts when an active Chat account exists
   expect(result).toMatchObject({ status: "succeeded", steps: {
     sync: { status: "succeeded", counts: { accounts: 1, synced: 1, messagesFetched: 1, messagesStored: 1, failed: 0 } },
   } });
+});
+
+test("scheduled pipeline classifies only Gmail and records zero Chat classifications", async () => {
+  const { id: userId } = await prisma.user.create({ data: { email: `pipeline-${randomUUID()}@example.test` } });
+  fixtureUsers.push(userId);
+  const [gmail, chat] = await Promise.all((["gmail", "google_chat"] as const).map(async (provider) => {
+    const source = await prisma.source.create({
+      data: { userId, provider, externalAccountId: randomUUID() },
+    });
+    return prisma.message.create({
+      data: {
+        userId, sourceId: source.id, externalId: randomUUID(), sentAt: new Date(),
+        sender: "fixture@example.test", subject: null, content: `${provider} fixture message`,
+      },
+    });
+  }));
+  const classify = vi.fn<Classifier["classify"]>().mockResolvedValue({ category: "general", confidence: 1 });
+  const classifier: Classifier = { name: "gemini", model: "fixture-only", classify };
+  const now = startTime();
+  const result = await runPipeline({ now, trigger: "scheduled", steps: [{
+    name: "classify",
+    async run() {
+      return { status: "succeeded", counts: await classifyMessages({ userId, classifier }) };
+    },
+  }] });
+
+  expect(classify.mock.calls).toEqual([[{ subject: gmail.subject, sender: gmail.sender, content: gmail.content }]]);
+  expect(result).toMatchObject({ status: "succeeded", steps: {
+    classify: { status: "succeeded", counts: { scanned: 1, classified: 1, failed: 0 } },
+  } });
+  expect(await prisma.messageClassification.count({ where: { messageId: gmail.id } })).toBe(1);
+  expect(await prisma.messageClassification.count({ where: { messageId: chat.id } })).toBe(0);
 });

@@ -7,6 +7,7 @@ import { clearOAuthCookie, readOAuthCookie, setOAuthCookie } from "../accounts/o
 import { encryptToken } from "../accounts/token-crypto.js";
 import { requireSession } from "../auth/require-session.js";
 import { resolveSelectedSpaces } from "./chat-spaces.js";
+import { runChatSync } from "./chat-sync.js";
 
 export const chatReadScopes = [
   "https://www.googleapis.com/auth/chat.spaces.readonly",
@@ -123,4 +124,9 @@ chatRouter.get("/callback", requireSession, async (request, response) => {
     names: loadEnv().CHAT_SPACE_NAMES, logger: request.app.locals.logger,
   });
   response.json(result);
+});
+
+chatRouter.post("/sync", requireSession, async (_request, response) => {
+  const run = await runChatSync({ userId: response.locals.user.id, now: new Date() });
+  response.json(run);
 });

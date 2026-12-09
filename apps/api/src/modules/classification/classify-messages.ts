@@ -27,6 +27,7 @@ export async function classifyMessages({
     }[] = await prisma.message.findMany({
       where: {
         userId,
+        source: { provider: { not: "google_chat" } },
         id: cursor ? { gt: cursor } : undefined,
         classifications: { none: { classifierVersion: CLASSIFIER_VERSION, status: "classified" } },
       },

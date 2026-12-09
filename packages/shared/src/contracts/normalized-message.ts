@@ -1,5 +1,4 @@
-export interface NormalizedMessage {
-  source: "gmail";
+interface MessageFields {
   connectedAccountId: string;
   externalId: string;
   conversationId: string;
@@ -14,8 +13,9 @@ export interface NormalizedMessage {
     sizeBytes: number | null;
     attachmentId: string | null;
   }[];
-  metadata: {
-    labelIds: string[];
-    snippetLength: number;
-  };
 }
+
+export type NormalizedMessage = MessageFields & (
+  | { source: "gmail"; metadata: { labelIds: string[]; snippetLength: number } }
+  | { source: "google_chat"; metadata: { spaceSelectionId: string; unresolvedSender: boolean } }
+);
