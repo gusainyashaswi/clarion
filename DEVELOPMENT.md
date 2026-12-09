@@ -110,12 +110,16 @@ push `main`. Make task commits on task branches.
 
 ## Scheduled pipeline on macOS
 
-The launch agent runs at 03:30 Mac local time. If the Mac sleeps through the
+The launch agent runs at 06:00 Mac local time. If the Mac sleeps through the
 scheduled time, launchd coalesces missed calendar triggers into a single run on
 wake. The pipeline syncs active accounts, classifies messages, extracts events and
 opportunities, then builds both types of record. PostgreSQL must be running and
 the local `.env` must configure the providers. The run log is in `pipeline_runs`,
 and process output goes to the ignored `logs/pipeline.log`.
+
+The first unattended scheduled run succeeded on 10 December 2026 at 03:30 local
+time. It fetched four messages and created one event record. The schedule
+returns to 06:00 local time for future runs.
 
 From the repository root, prepare and install the agent with the following commands.
 Review the absolute Node and checkout paths in the plist if your setup differs.
