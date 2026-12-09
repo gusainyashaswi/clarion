@@ -17,25 +17,28 @@ export function codeChallengeFromVerifier(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-function cookieOptions(): CookieOptions {
+function cookieOptions(path: string): CookieOptions {
   return {
     httpOnly: true,
     sameSite: "lax",
-    path: "/api/v1/accounts/google",
+    path,
     secure: loadEnv().NODE_ENV === "production",
   };
 }
 
-export function setOAuthCookie(response: Response, value: string): void {
-  response.cookie(oauthCookieName, value, { ...cookieOptions(), maxAge: oauthStateLifetimeMs });
+type OAuthCookie = { name: string; path: string };
+const googleCookie = { name: oauthCookieName, path: "/api/v1/accounts/google" };
+
+export function setOAuthCookie(response: Response, value: string, cookie: OAuthCookie = googleCookie): void {
+  response.cookie(cookie.name, value, { ...cookieOptions(cookie.path), maxAge: oauthStateLifetimeMs });
 }
 
-export function clearOAuthCookie(response: Response): void {
-  response.clearCookie(oauthCookieName, cookieOptions());
+export function clearOAuthCookie(response: Response, cookie: OAuthCookie = googleCookie): void {
+  response.clearCookie(cookie.name, cookieOptions(cookie.path));
 }
 
-export function readOAuthCookie(request: Request): string | undefined {
-  const prefix = `${oauthCookieName}=`;
+export function readOAuthCookie(request: Request, cookie: OAuthCookie = googleCookie): string | undefined {
+  const prefix = `${cookie.name}=`;
   for (const part of request.headers.cookie?.split(";") ?? []) {
     const cookie = part.trim();
     if (cookie.startsWith(prefix)) {

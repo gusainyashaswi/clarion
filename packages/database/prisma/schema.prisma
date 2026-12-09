@@ -354,6 +354,7 @@ model MessageAttachment {
 
 enum ConnectedAccountProvider {
   gmail
+  chat
 }
 
 enum ConnectedAccountStatus {
@@ -377,12 +378,28 @@ model ConnectedAccount {
   user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   source            Source?                  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   credential        OAuthCredential?
+  chatSpaceSelections ChatSpaceSelection[]
   syncCheckpoint    SyncCheckpoint?
   syncRuns          SyncRun[]
 
   @@unique([userId, provider, externalAccountId])
   @@index([userId])
   @@map("connected_accounts")
+}
+
+model ChatSpaceSelection {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  connectedAccountId String           @map("connected_account_id") @db.Uuid
+  displayName        String           @map("display_name")
+  externalSpaceId    String           @map("external_space_id")
+  enabled            Boolean          @default(true)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  connectedAccount   ConnectedAccount @relation(fields: [connectedAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([connectedAccountId, externalSpaceId])
+  @@index([connectedAccountId])
+  @@map("chat_space_selections")
 }
 
 model OAuthCredential {

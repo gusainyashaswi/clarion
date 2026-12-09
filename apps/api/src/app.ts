@@ -8,6 +8,7 @@ import { databaseReadinessCheck, runReadinessChecks, type HealthCheck } from "./
 import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { createAssistantRouter } from "./modules/assistant/assistant.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { chatRouter } from "./modules/chat/chat-connect.js";
 import { messagesRouter } from "./modules/messages/messages.routes.js";
 import { pipelineRouter } from "./modules/pipeline/pipeline.routes.js";
 import { recordsRouter } from "./modules/records/records.routes.js";
@@ -59,6 +60,7 @@ export function createApp({
 
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/accounts", accountsRouter);
+  app.use("/api/v1/chat", chatRouter);
   app.use("/api/v1/sync", syncRouter);
   app.use("/api/v1/messages", messagesRouter);
   app.use("/api/v1/records", recordsRouter);

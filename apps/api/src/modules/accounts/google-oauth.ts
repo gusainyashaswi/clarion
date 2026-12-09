@@ -19,14 +19,16 @@ const profileSchema = z.object({
   email_verified: z.boolean(),
 });
 
-export function buildAuthorizationUrl({ state, codeChallenge }: { state: string; codeChallenge: string }): string {
+export function buildAuthorizationUrl({
+  state, codeChallenge, scopes = [gmailReadonlyScope], redirectUri,
+}: { state: string; codeChallenge: string; scopes?: readonly string[]; redirectUri?: string }): string {
   const env = loadEnv();
   const url = new URL(authorizationEndpoint);
   url.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
-    redirect_uri: env.GOOGLE_REDIRECT_URI,
+    redirect_uri: redirectUri ?? env.GOOGLE_REDIRECT_URI,
     response_type: "code",
-    scope: ["openid", "https://www.googleapis.com/auth/userinfo.email", gmailReadonlyScope].join(" "),
+    scope: ["openid", "https://www.googleapis.com/auth/userinfo.email", ...scopes].join(" "),
     access_type: "offline",
     prompt: "consent",
     state,
@@ -37,7 +39,7 @@ export function buildAuthorizationUrl({ state, codeChallenge }: { state: string;
 }
 
 export async function exchangeCodeForTokens(
-  { code, codeVerifier }: { code: string; codeVerifier: string },
+  { code, codeVerifier, redirectUri }: { code: string; codeVerifier: string; redirectUri?: string },
   fetcher: typeof fetch = globalThis.fetch,
 ) {
   const env = loadEnv();
@@ -48,7 +50,7 @@ export async function exchangeCodeForTokens(
       body: new URLSearchParams({
         client_id: env.GOOGLE_CLIENT_ID,
         client_secret: env.GOOGLE_CLIENT_SECRET,
-        redirect_uri: env.GOOGLE_REDIRECT_URI,
+        redirect_uri: redirectUri ?? env.GOOGLE_REDIRECT_URI,
         grant_type: "authorization_code",
         code,
         code_verifier: codeVerifier,

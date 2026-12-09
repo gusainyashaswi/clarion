@@ -51,7 +51,7 @@ const accountSummary = {
 export async function listAccountsForUser(userId: string) {
   const { prisma } = await import("@clarion/database");
   return prisma.connectedAccount.findMany({
-    where: { userId },
+    where: { userId, provider: "gmail" },
     select: accountSummary,
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   });
@@ -60,7 +60,7 @@ export async function listAccountsForUser(userId: string) {
 export async function findAccountForUser(userId: string, accountId: string) {
   const { prisma } = await import("@clarion/database");
   return prisma.connectedAccount.findUnique({
-    where: { id: accountId, userId },
+    where: { id: accountId, userId, provider: "gmail" },
     select: accountSummary,
   });
 }
