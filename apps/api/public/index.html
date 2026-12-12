@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clarion</title>
+  <link rel="stylesheet" href="/assets/clarion.css">
+  <script src="/assets/clarion.js" defer></script>
+</head>
+<body class="auth-page">
+  <main class="auth-layout">
+    <header class="auth-header">
+      <h1>Clarion</h1>
+      <p>Your mail and school chat, organized.</p>
+    </header>
+
+    <section class="card auth-card" aria-label="Clarion account">
+      <div class="tabs" role="tablist" aria-label="Account access">
+        <button type="button" id="signup-tab" role="tab" aria-selected="true" aria-controls="signup-panel">Sign up</button>
+        <button type="button" id="login-tab" role="tab" aria-selected="false" aria-controls="login-panel" tabindex="-1">Log in</button>
+      </div>
+
+      <div id="signup-panel" role="tabpanel" aria-labelledby="signup-tab">
+        <form action="/api/v1/auth/register" method="post">
+          <label for="signup-email">Email</label>
+          <input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          <label for="signup-password">Password</label>
+          <input id="signup-password" name="password" type="password" autocomplete="new-password"
+            minlength="12" maxlength="128" aria-describedby="signup-password-hint" required>
+          <p id="signup-password-hint" class="hint">Use at least 12 characters.</p>
+          <button type="submit" class="primary">Create account</button>
+        </form>
+      </div>
+
+      <div id="login-panel" role="tabpanel" aria-labelledby="login-tab" hidden>
+        <form action="/api/v1/auth/login" method="post">
+          <label for="login-email">Email</label>
+          <input id="login-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+          <button type="submit" class="primary">Log in</button>
+        </form>
+      </div>
+
+      <p id="page-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

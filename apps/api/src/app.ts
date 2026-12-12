@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { createLogger, loadEnv, type Env } from "@clarion/shared";
 import express from "express";
@@ -14,6 +16,15 @@ import { pipelineRouter } from "./modules/pipeline/pipeline.routes.js";
 import { recordsRouter } from "./modules/records/records.routes.js";
 import { searchRouter } from "./modules/search/search.routes.js";
 import { syncRouter } from "./modules/sync/sync.routes.js";
+
+const publicFiles = [
+  ["/", "index.html", "html"],
+  ["/dashboard", "dashboard.html", "html"],
+  ["/assets/clarion.css", "assets/clarion.css", "css"],
+  ["/assets/clarion.js", "assets/clarion.js", "js"],
+].map(([route, filename, contentType]) => ({
+  route, contentType, body: readFileSync(resolve(__dirname, "../public", filename), "utf8"),
+}));
 
 export function createApp({
   healthChecks = [databaseReadinessCheck],
@@ -67,6 +78,9 @@ export function createApp({
   app.use("/api/v1/search", searchRouter);
   app.use("/api/v1/assistant", createAssistantRouter());
   app.use("/api/v1/pipeline", pipelineRouter);
+  for (const { route, contentType, body } of publicFiles) {
+    app.get(route, (_request, response) => response.type(contentType).send(body));
+  }
   registerDevPage(app, env);
   app.use(notFoundHandler);
   app.use(errorHandler);

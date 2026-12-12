@@ -1,0 +1,118 @@
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createApp } from "../src/app.js";
+
+const app = createApp({ env: { NODE_ENV: "production" } });
+const server = createServer(app);
+
+beforeAll(async () => {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+});
+
+afterAll(() => new Promise<void>((resolve, reject) => {
+  server.close((error) => error ? reject(error) : resolve());
+}));
+
+async function get(path: string) {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected TCP address");
+  const response = await fetch(`http://127.0.0.1:${address.port}${path}`);
+  return { status: response.status, type: response.headers.get("content-type"), body: await response.text() };
+}
+
+test("serves both labelled account forms and accessible tabs in production", async () => {
+  const page = await get("/");
+  expect(page).toMatchObject({ status: 200, type: "text/html; charset=utf-8" });
+  expect(page.body).toContain("Your mail and school chat, organized.");
+  expect(page.body).toMatch(/role="tab" aria-selected="true"[^>]*>Sign up<\/button>/);
+  expect(page.body).toMatch(/role="tab" aria-selected="false"[^>]*>Log in<\/button>/);
+  expect(page.body).toContain('<form action="/api/v1/auth/register" method="post">');
+  expect(page.body).toContain('<form action="/api/v1/auth/login" method="post">');
+  expect(page.body).toContain('minlength="12"');
+  for (const id of ["signup-email", "signup-password", "login-email", "login-password"]) {
+    expect(page.body).toContain(`<label for="${id}">`);
+    expect(page.body).toContain(`<input id="${id}"`);
+  }
+  expect(page.body).toContain('role="status" aria-live="polite"');
+});
+
+test("serves the dashboard placeholder and sign-out control in production", async () => {
+  const page = await get("/dashboard");
+  expect(page).toMatchObject({ status: 200, type: "text/html; charset=utf-8" });
+  expect(page.body).toContain("Dashboard panels are coming next.");
+  expect(page.body).toContain('id="sign-out" class="secondary">Sign out</button>');
+  expect(page.body).toContain('id="session-email"');
+});
+
+test("serves the shared warm theme with a dark palette and visible focus", async () => {
+  const css = await get("/assets/clarion.css");
+  expect(css).toMatchObject({ status: 200, type: "text/css; charset=utf-8" });
+  const light = css.body.match(/^:root\s*\{([^}]+)\}/)?.[1];
+  expect(light).toContain("--background: #fdf0d5;");
+  expect(light).toContain("--accent: #780000;");
+  expect(light).toContain("color-scheme: light;");
+  expect(css.body).toContain("background: var(--background);");
+  expect(css.body).toContain("background: var(--accent);");
+  expect(css.body).not.toContain("prefers-color-scheme");
+  const dark = css.body.match(/^:root\[data-theme="dark"\]\s*\{([^}]+)\}/m)?.[1];
+  expect(dark).toContain("color-scheme: dark;");
+  expect(dark).toContain("--background: #1d1816;");
+  expect(dark).toContain("--accent: #ff6b6b;");
+  expect(css.body.match(/color-scheme:\s*dark/g)).toHaveLength(1);
+  expect(css.body).toContain(":focus-visible");
+  expect(css.body).not.toMatch(/@import|url\(/i);
+});
+
+test("serves shared JavaScript with known error messages and the existing auth endpoints", async () => {
+  const script = await get("/assets/clarion.js");
+  expect(script).toMatchObject({ status: 200, type: expect.stringMatching(/^(?:text|application)\/javascript\b/) });
+  for (const value of [
+    "EMAIL_TAKEN", "INVALID_CREDENTIALS", "VALIDATION_ERROR", "Something went wrong. Try again.",
+    "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
+  ]) expect(script.body).toContain(value);
+  expect(script.body).toContain("email.textContent = user.email");
+  expect(script.body).not.toMatch(/innerHTML|<script|https?:\/\/|data-theme|dataset\.theme/i);
+});
+
+test("both pages use only the shared local assets and contain no inline scripting", async () => {
+  for (const path of ["/", "/dashboard"]) {
+    const { body } = await get(path);
+    expect(body.match(/<(?:script|link)\b[^>]*>/gi)).toEqual([
+      '<link rel="stylesheet" href="/assets/clarion.css">',
+      '<script src="/assets/clarion.js" defer>',
+    ]);
+    expect(body).toContain('<script src="/assets/clarion.js" defer></script>');
+    expect(body).not.toMatch(/innerHTML|https?:\/\/|\son[a-z]+\s*=|\bdata-theme\s*=/i);
+  }
+});
+
+test("adds only the four specified page routes and preserves the API route list", () => {
+  const source = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
+  const prefixes = [...source.matchAll(/app\.use\("(\/api\/v1\/[^"]+)"/g)].map(([, prefix]) => prefix);
+  expect(prefixes).toEqual([
+    "/api/v1/auth", "/api/v1/accounts", "/api/v1/chat", "/api/v1/sync", "/api/v1/messages",
+    "/api/v1/records", "/api/v1/search", "/api/v1/assistant", "/api/v1/pipeline",
+  ]);
+  const stack = app.router.stack;
+  const paths = (layers: typeof stack) => layers.flatMap(({ route }) =>
+    route ? Object.keys(route.methods).map((method) => `${method} ${route.path}`) : [],
+  );
+  expect(paths(stack).filter((path) => !path.includes("/__test__/"))).toEqual([
+    "get /health", "get /ready", "get /", "get /dashboard", "get /assets/clarion.css", "get /assets/clarion.js",
+  ]);
+  expect(stack.filter(({ handle }) => Array.isArray(handle.stack)).map(({ handle }) => paths(handle.stack))).toEqual([
+    ["post /register", "post /login", "post /logout", "get /me"],
+    ["get /google/connect", "get /google/callback", "get /", "get /token-status", "delete /:id"],
+    ["get /connect", "get /callback", "post /sync"],
+    ["post /:accountId"],
+    ["get /summary"],
+    ["get /events", "get /opportunities", "get /calendar", "get /upcoming", "get /:kind/:id/source", "post /:kind/:id/interest",
+      "post /:kind/:id/review", "post /:kind/:id/corrections", "get /:kind/:id/corrections", "post /:kind/:id/corrections/:field/revert"],
+    ["get /"],
+    ["post /answer"],
+    ["get /last-run", "post /run"],
+  ]);
+});

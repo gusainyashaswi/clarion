@@ -32,7 +32,7 @@ test("serves the development test page as HTML", async () => {
   const response = await getDevPage("development");
   expect(response.status).toBe(200);
   expect(response.contentType).toBe("text/html; charset=utf-8");
-  expect(response.body).toContain("Development test page");
+  expect(response.body).toEqual(readFileSync(new URL("../public/dev.html", import.meta.url), "utf8"));
 });
 
 test("never includes configured secret values in the page", async () => {
