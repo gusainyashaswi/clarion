@@ -115,7 +115,34 @@ form input {
 .session button { flex: none; }
 .dashboard { padding-block: 2.5rem; }
 .dashboard h1 { margin: 0 0 1rem; letter-spacing: -.04em; }
-.dashboard-note { padding: 1.3rem; color: var(--muted); }
+.dashboard-panels:not([hidden]) { display: grid; gap: 1.5rem; align-items: start; }
+.dashboard-panels section { min-width: 0; }
+.dashboard-panels h2 { margin: 0 0 .65rem; }
+.dashboard-toolbar { display: flex; align-items: center; gap: .65rem; margin-bottom: .75rem; }
+.dashboard-toolbar label { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
+.dashboard-toolbar input { accent-color: var(--accent); }
+.upcoming-items, .calendar-events { list-style: none; padding: 0; margin: 0; }
+.upcoming-items { display: grid; gap: .65rem; }
+.upcoming-item { padding: 1rem; overflow-wrap: anywhere; }
+.upcoming-item h3 { margin: 0; font-size: 1.05rem; }
+.upcoming-meta, .upcoming-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+.upcoming-meta, .panel-empty { color: var(--muted); }
+.upcoming-actions [aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.calendar { padding: clamp(.65rem, 3vw, 1rem); }
+.calendar-nav { justify-content: space-between; flex-wrap: wrap; }
+.calendar-nav h3 { margin: 0; font-size: 1rem; text-align: center; }
+.calendar-nav button { padding: .45rem .6rem; }
+.calendar-grid { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; }
+.calendar-grid th { color: var(--muted); font-size: .8rem; padding-bottom: .4rem; }
+.calendar-grid abbr { text-decoration: none; }
+.calendar-grid td { height: 2.65rem; padding: .25rem; border: 1px solid var(--border); }
+.calendar-dot { display: block; width: .35rem; height: .35rem; margin: .1rem auto 0; border-radius: 50%; background: var(--accent); }
+.calendar-events li { display: grid; grid-template-columns: auto 1fr; gap: .65rem; padding-top: .55rem; overflow-wrap: anywhere; }
+.calendar-events time { color: var(--muted); }
+
+@media (min-width: 760px) {
+  .dashboard-panels { grid-template-columns: 1fr 1fr; }
+}
 
 .badge { display: inline-block; border-radius: 1rem; padding: .15rem .5rem; font-size: .85rem; font-weight: 650; }
 .badge.ok { color: var(--badge-ok-text); background: var(--badge-ok-bg); }

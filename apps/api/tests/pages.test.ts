@@ -39,12 +39,34 @@ test("serves both labelled account forms and accessible tabs in production", asy
   expect(page.body).toContain('role="status" aria-live="polite"');
 });
 
-test("serves the dashboard placeholder and sign-out control in production", async () => {
+test("serves the dashboard and sign-out control in production", async () => {
   const page = await get("/dashboard");
   expect(page).toMatchObject({ status: 200, type: "text/html; charset=utf-8" });
-  expect(page.body).toContain("Dashboard panels are coming next.");
   expect(page.body).toContain('id="sign-out" class="secondary">Sign out</button>');
   expect(page.body).toContain('id="session-email"');
+});
+
+test("shows upcoming controls and a Monday-first calendar on the dashboard", async () => {
+  const { body } = await get("/dashboard");
+  expect(body).toContain('<h2 id="upcoming-heading">Upcoming</h2>');
+  expect(body).toContain('<input id="show-hidden" type="checkbox" role="switch"> Show hidden');
+  expect(body).toContain('<h2 id="calendar-heading">Calendar</h2>');
+  expect(body).toMatch(/<button id="calendar-previous"[^>]*>Previous<\/button>/);
+  expect(body).toMatch(/<button id="calendar-next"[^>]*>Next<\/button>/);
+  expect([...body.matchAll(/<th scope="col"><abbr title="([^"]+)"/g)].map((match) => match[1])).toEqual([
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+  ]);
+  expect(body).toContain("Nothing due in the next 48 hours.");
+  expect(body).toContain("No followed events this month.");
+  expect(body).not.toMatch(/<h[1-6]\b[^>]*>\s*(Ask|Search|Status)\b/i);
+});
+
+test("dashboard styles use theme variables for color", async () => {
+  const { body } = await get("/assets/clarion.css");
+  const styles = body.slice(body.indexOf(".dashboard-panels:not"), body.indexOf(".badge {"));
+  const colors = [...styles.matchAll(/(?:background|color|border(?:-color)?):\s*([^;}]+)/g)];
+  expect(colors.length).toBeGreaterThan(0);
+  for (const [, value] of colors) expect(value.trim()).toMatch(/^(?:1px solid )?var\(--[\w-]+\)$/);
 });
 
 test("serves the shared warm theme with a dark palette and visible focus", async () => {

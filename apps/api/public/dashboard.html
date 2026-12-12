@@ -19,8 +19,41 @@
   </header>
   <main class="shell dashboard">
     <h1>Dashboard</h1>
-    <p class="card dashboard-note">Dashboard panels are coming next.</p>
     <p id="page-status" class="status" role="status" aria-live="polite"></p>
+    <div class="dashboard-panels" id="dashboard-panels" hidden>
+      <section aria-labelledby="upcoming-heading">
+        <h2 id="upcoming-heading">Upcoming</h2>
+        <div class="dashboard-toolbar">
+          <label for="show-hidden"><input id="show-hidden" type="checkbox" role="switch"> Show hidden</label>
+        </div>
+        <ul id="upcoming-items" class="upcoming-items"></ul>
+        <p id="upcoming-empty" class="panel-empty" hidden>Nothing due in the next 48 hours.</p>
+      </section>
+      <section aria-labelledby="calendar-heading">
+        <h2 id="calendar-heading">Calendar</h2>
+        <div class="card calendar">
+          <div class="dashboard-toolbar calendar-nav">
+            <button id="calendar-previous" class="secondary" type="button">Previous</button>
+            <h3 id="calendar-month" aria-live="polite"></h3>
+            <button id="calendar-next" class="secondary" type="button">Next</button>
+          </div>
+          <table class="calendar-grid" aria-labelledby="calendar-month">
+            <thead><tr>
+              <th scope="col"><abbr title="Monday">Mon</abbr></th>
+              <th scope="col"><abbr title="Tuesday">Tue</abbr></th>
+              <th scope="col"><abbr title="Wednesday">Wed</abbr></th>
+              <th scope="col"><abbr title="Thursday">Thu</abbr></th>
+              <th scope="col"><abbr title="Friday">Fri</abbr></th>
+              <th scope="col"><abbr title="Saturday">Sat</abbr></th>
+              <th scope="col"><abbr title="Sunday">Sun</abbr></th>
+            </tr></thead>
+            <tbody id="calendar-days"></tbody>
+          </table>
+          <ul id="calendar-events" class="calendar-events"></ul>
+          <p id="calendar-empty" class="panel-empty" hidden>No followed events this month.</p>
+        </div>
+      </section>
+    </div>
   </main>
 </body>
 </html>
