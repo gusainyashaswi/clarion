@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { AppError } from "../../errors/app-error.js";
-import { convertExtractionTimes } from "../extraction/extraction-time.js";
+import { convertExtractionTimes, defaultZone, kolkataMidnightUtc } from "../extraction/extraction-time.js";
 import {
   applyRecordCorrections, changeRecordCorrection, ownsRecord, readRecordCorrections,
-  readEvents, readOpportunities, sourceOf, updateRecordInterest, updateRecordReview, type RecordListOptions,
+  readCalendarEvents, readEvents, readOpportunities, sourceOf, updateRecordInterest, updateRecordReview, type RecordListOptions,
 } from "./records.repository.js";
 
 const listQuery = z.object({
@@ -73,6 +73,31 @@ export async function listUpcomingRecords(userId: string, query: unknown) {
     .sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id))
     .slice(0, options.limit)
     .map(({ at: _at, ...item }) => item);
+}
+
+const calendarQuery = z.strictObject({
+  month: z.string().length(7).regex(/^(?:20\d{2}|2100)-(?:0[1-9]|1[0-2])$/),
+});
+const calendarDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: defaultZone, year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+export async function listEventCalendar(userId: string, query: unknown) {
+  const { month } = calendarQuery.parse(query);
+  const [year, monthNumber] = month.split("-").map(Number);
+  const next = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 10);
+  const rows = await readCalendarEvents(userId, kolkataMidnightUtc(`${month}-01`), kolkataMidnightUtc(next));
+  const days: { date: string; events: Pick<(typeof rows)[number],
+    "id" | "name" | "startsAt" | "endsAt" | "timezoneName" | "location" | "reviewStatus">[] }[] = [];
+  for (const { id, name, startsAt, endsAt, timezoneName, location, reviewStatus } of rows) {
+    const parts = Object.fromEntries(calendarDate.formatToParts(startsAt).map(({ type, value }) => [type, value]));
+    const date = `${parts.year}-${parts.month}-${parts.day}`;
+    const event = { id, name, startsAt, endsAt, timezoneName, location, reviewStatus };
+    const latest = days.at(-1);
+    if (latest?.date === date) latest.events.push(event);
+    else days.push({ date, events: [event] });
+  }
+  return { month, days };
 }
 
 export async function getRecordSource(userId: string, params: unknown) {
