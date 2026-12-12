@@ -114,7 +114,7 @@ test("orders the owner's upcoming events and hides flagged duplicates by default
   expect(listed.body.events.map((event: { id: string }) => event.id)).toEqual([first.id, later.id]);
   expect(listed.body.events[0]).toEqual({
     id: first.id, name, organizer: null, startsAt: now.toISOString(), endsAt: null, timezoneName: null,
-    location: null, registrationDeadline: null, registrationUrl, reviewStatus: "ok", sourceMessageId: first.sourceMessageId,
+    location: null, registrationDeadline: null, registrationUrl, reviewStatus: "ok", interest: "none", sourceMessageId: first.sourceMessageId,
   });
   expect((await request("/events?includeDuplicates=true", owner.cookie)).body.events)
     .toEqual([...listed.body.events, expect.objectContaining({ id: duplicate.id, reviewStatus: "possible_duplicate" })]);
@@ -139,7 +139,7 @@ test("orders both deadline kinds and exposes only the matching value for the own
   await owner.opportunity(new Date(now.getTime() - 1));
   await other.opportunity(upcoming);
   const response = await request("/opportunities", owner.cookie);
-  const common = { name, organizer: null, registrationUrl, reviewStatus: "ok", timezoneName: null };
+  const common = { name, organizer: null, registrationUrl, reviewStatus: "ok", interest: "none", timezoneName: null };
   expect(response).toEqual({ status: 200, body: { opportunities: [
     { ...common, id: timed.id, sourceMessageId: timed.sourceMessageId, deadlineKind: "timestamp", applicationDeadline: upcoming.toISOString() },
     { ...common, id: dated.id, sourceMessageId: dated.sourceMessageId, deadlineKind: "date", applicationDeadlineDate: "2038-05-18" },

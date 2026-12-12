@@ -1,6 +1,7 @@
 import { currentExtractionVersion } from "../extraction/extractions.repository.js";
 
 export type RecordKind = "event" | "opportunity";
+type RecordInterest = "none" | "following" | "not_interested";
 const dayMs = 86_400_000;
 const earliestFirst = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
@@ -117,6 +118,7 @@ export type RecordListOptions = {
   timeScope: "upcoming" | "past" | "any";
   limit: number;
   includeDuplicates?: boolean;
+  includeNotInterested?: boolean;
   includeReviewedDuplicates?: boolean;
   until?: Date | null;
 };
@@ -156,7 +158,7 @@ type OpportunityView = PublicRecord & {
 
 type CorrectionValues = Record<string, string | null>;
 type WithCorrections<T> = T & { corrections: CorrectionValues | null };
-type ListedRecord<T> = WithCorrections<T & { sourceMessageId: string }>;
+type ListedRecord<T> = WithCorrections<T & { sourceMessageId: string; interest: RecordInterest }>;
 
 export function mergeActiveCorrections<T extends EventView | OpportunityView>(
   record: T, corrections: CorrectionValues | null,
@@ -180,12 +182,13 @@ export function mergeActiveCorrections<T extends EventView | OpportunityView>(
 }
 
 export async function readEvents({
-  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false, until = null,
+  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
+  includeNotInterested = false, until = null,
 }: RecordQuery) {
   const { prisma } = await import("@clarion/database");
   const rows = await prisma.$queryRaw<ListedRecord<EventView>[]>`
     SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
-      r.review_status AS "reviewStatus", r.source_message_id AS "sourceMessageId", r.starts_at AS "startsAt",
+      r.review_status AS "reviewStatus", r.interest, r.source_message_id AS "sourceMessageId", r.starts_at AS "startsAt",
       r.ends_at AS "endsAt", r.location, r.registration_deadline AS "registrationDeadline", c.values AS corrections
     FROM event_records r
     LEFT JOIN LATERAL (
@@ -194,6 +197,7 @@ export async function readEvents({
       WHERE user_id = r.user_id AND event_record_id = r.id AND kind = 'event' AND is_active
     ) c ON true
     WHERE r.user_id = ${userId}::uuid
+      AND (${includeNotInterested} OR r.interest <> 'not_interested')
       AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate'
         AND (${includeReviewedDuplicates} OR r.possible_duplicate_of_id IS NULL)))
       AND (${timeScope}::text = 'any'
@@ -207,13 +211,14 @@ export async function readEvents({
 }
 
 export async function readOpportunities({
-  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false, until = null,
+  userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
+  includeNotInterested = false, until = null,
 }: RecordQuery) {
   const { prisma } = await import("@clarion/database");
   const rows = await prisma.$queryRaw<(ListedRecord<OpportunityView> & { effectiveDeadline: Date | null })[]>`
     WITH candidates AS (
       SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
-        r.review_status AS "reviewStatus", r.source_message_id AS "sourceMessageId",
+        r.review_status AS "reviewStatus", r.interest, r.source_message_id AS "sourceMessageId",
         r.application_deadline AS "applicationDeadline", r.application_deadline_date AS "applicationDeadlineDate",
         c.values AS corrections,
         CASE WHEN c.values->>'applicationDeadlineDate' IS NOT NULL THEN NULL
@@ -229,6 +234,7 @@ export async function readOpportunities({
         WHERE user_id = r.user_id AND opportunity_record_id = r.id AND kind = 'opportunity' AND is_active
       ) c ON true
       WHERE r.user_id = ${userId}::uuid
+        AND (${includeNotInterested} OR r.interest <> 'not_interested')
         AND (${includeDuplicates} OR (r.review_status <> 'possible_duplicate'
         AND (${includeReviewedDuplicates} OR r.possible_duplicate_of_id IS NULL)))
     ),
@@ -238,7 +244,7 @@ export async function readOpportunities({
       ) AS deadline
       FROM candidates
     )
-    SELECT id, name, organizer, "timezoneName", "registrationUrl", "reviewStatus", "sourceMessageId",
+    SELECT id, name, organizer, "timezoneName", "registrationUrl", "reviewStatus", interest, "sourceMessageId",
       "applicationDeadline", "applicationDeadlineDate", corrections, deadline AS "effectiveDeadline"
     FROM dated
     WHERE (${timeScope}::text = 'any'
@@ -249,6 +255,24 @@ export async function readOpportunities({
     LIMIT ${limit}
   `;
   return rows.map(({ corrections, ...record }) => mergeActiveCorrections(record, corrections));
+}
+
+export async function updateRecordInterest(userId: string, kind: RecordKind, id: string, interest: RecordInterest) {
+  const { prisma } = await import("@clarion/database");
+  // Preserve updatedAt as well as the record data. Prisma's update would set it automatically.
+  const rows = kind === "event"
+    ? await prisma.$queryRaw<{ id: string; interest: RecordInterest }[]>`
+        UPDATE event_records SET interest = ${interest}::"RecordInterest"
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+        RETURNING id, interest
+      `
+    : await prisma.$queryRaw<{ id: string; interest: RecordInterest }[]>`
+        UPDATE opportunity_records SET interest = ${interest}::"RecordInterest"
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+        RETURNING id, interest
+      `;
+  const [record] = rows;
+  return record ? { ...record, kind } : undefined;
 }
 
 export async function updateRecordReview(userId: string, kind: RecordKind, id: string, action: ReviewAction) {

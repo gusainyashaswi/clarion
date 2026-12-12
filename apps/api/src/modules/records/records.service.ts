@@ -3,14 +3,16 @@ import { AppError } from "../../errors/app-error.js";
 import { convertExtractionTimes } from "../extraction/extraction-time.js";
 import {
   applyRecordCorrections, changeRecordCorrection, ownsRecord, readRecordCorrections,
-  readEvents, readOpportunities, sourceOf, updateRecordReview, type RecordListOptions,
+  readEvents, readOpportunities, sourceOf, updateRecordInterest, updateRecordReview, type RecordListOptions,
 } from "./records.repository.js";
 
 const listQuery = z.object({
+  includeNotInterested: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   includeDuplicates: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).prefault("50"),
 });
 const recordParams = z.object({ kind: z.enum(["event", "opportunity"]), id: z.uuid() });
+const interestBody = z.strictObject({ interest: z.enum(["none", "following", "not_interested"]) });
 const reviewBody = z.strictObject({ action: z.enum(["dismiss_duplicate", "mark_reviewed"]) });
 
 function recordNotFound() {
@@ -18,7 +20,8 @@ function recordNotFound() {
 }
 
 export function listEvents(userId: string, options: RecordListOptions) {
-  return readEvents({ ...options, userId, now: new Date() });
+  // Internal retrieval keeps its existing visibility. Public list queries supply their own default.
+  return readEvents({ includeNotInterested: true, ...options, userId, now: new Date() });
 }
 
 export function listUpcomingEvents(userId: string, query: unknown) {
@@ -26,7 +29,7 @@ export function listUpcomingEvents(userId: string, query: unknown) {
 }
 
 export async function listOpportunities(userId: string, options: RecordListOptions) {
-  const rows = await readOpportunities({ ...options, userId, now: new Date() });
+  const rows = await readOpportunities({ includeNotInterested: true, ...options, userId, now: new Date() });
   return rows.map(({ applicationDeadline, applicationDeadlineDate, effectiveDeadline: _effectiveDeadline, ...record }) => {
     if (applicationDeadline) {
       return { ...record, deadlineKind: "timestamp" as const, applicationDeadline };
@@ -53,17 +56,17 @@ export async function listUpcomingRecords(userId: string, query: unknown) {
   const until = new Date(now.getTime() + hours * 3_600_000);
   const request = { ...options, userId, now, until, timeScope: "upcoming" as const };
   const [events, opportunities] = await Promise.all([readEvents(request), readOpportunities(request)]);
-  const eventItems = events.map(({ id, name, startsAt, reviewStatus, registrationUrl }) => ({
-    at: startsAt, kind: "event", id, name, time: startsAt, deadlineKind: "timestamp", reviewStatus, registrationUrl,
+  const eventItems = events.map(({ id, name, startsAt, reviewStatus, registrationUrl, interest }) => ({
+    at: startsAt, kind: "event", id, name, time: startsAt, deadlineKind: "timestamp", reviewStatus, registrationUrl, interest,
   }));
   const opportunityItems = opportunities.flatMap(({
-    id, name, applicationDeadline, applicationDeadlineDate, effectiveDeadline, reviewStatus, registrationUrl,
+    id, name, applicationDeadline, applicationDeadlineDate, effectiveDeadline, reviewStatus, registrationUrl, interest,
   }) => {
     if (!effectiveDeadline) return [];
     return [{
       at: effectiveDeadline, kind: "opportunity", id, name,
       time: applicationDeadline ?? applicationDeadlineDate?.toISOString().slice(0, 10),
-      deadlineKind: applicationDeadline ? "timestamp" : "date", reviewStatus, registrationUrl,
+      deadlineKind: applicationDeadline ? "timestamp" : "date", reviewStatus, registrationUrl, interest,
     }];
   });
   return [...eventItems, ...opportunityItems]
@@ -79,6 +82,14 @@ export async function getRecordSource(userId: string, params: unknown) {
     throw recordNotFound();
   }
   return source;
+}
+
+export async function setRecordInterest(userId: string, params: unknown, body: unknown) {
+  const { kind, id } = recordParams.parse(params);
+  const { interest } = interestBody.parse(body);
+  const record = await updateRecordInterest(userId, kind, id, interest);
+  if (!record) throw recordNotFound();
+  return record;
 }
 
 export async function applyReviewAction(userId: string, params: unknown, body: unknown) {

@@ -4,7 +4,7 @@ import { AppError } from "../../errors/app-error.js";
 import { requireSession } from "../auth/require-session.js";
 import {
   applyReviewAction, getRecordCorrections, getRecordSource, listUpcomingEvents, listUpcomingOpportunities, listUpcomingRecords,
-  revertRecordCorrection, saveRecordCorrection,
+  revertRecordCorrection, saveRecordCorrection, setRecordInterest,
 } from "./records.service.js";
 
 export const recordsRouter: Router = Router();
@@ -24,6 +24,10 @@ recordsRouter.get("/upcoming", async (request, response) => {
 
 recordsRouter.get("/:kind/:id/source", async (request, response) => {
   response.json(await getRecordSource(response.locals.user.id, request.params));
+});
+
+recordsRouter.post("/:kind/:id/interest", async (request, response) => {
+  response.json({ record: await setRecordInterest(response.locals.user.id, request.params, request.body) });
 });
 
 recordsRouter.post("/:kind/:id/review", async (request, response) => {
