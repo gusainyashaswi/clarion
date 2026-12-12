@@ -141,6 +141,44 @@ test("serves the shared warm theme with a dark palette and visible focus", async
   expect(css.body).not.toMatch(/@import|url\(/i);
 });
 
+test("uses system typography and caps the dashboard and header only above 2000px", async () => {
+  const { body } = await get("/assets/clarion.css");
+  expect(body).not.toMatch(/@font-face|@import|url\(/i);
+  expect(body).toContain('--font-heading: Georgia, "Times New Roman", serif;');
+  expect(body).toContain('--font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;');
+  expect(body).toContain("font-family: var(--font-body);");
+  expect(body).toMatch(/h1, h2, h3, \.brand\s*\{\s*font-family: var\(--font-heading\);/);
+  expect([...body.matchAll(/\.shell\s*\{([^}]+)\}/g)].map(([, rule]) => rule.trim())).toEqual([
+    "width: 100%; padding-inline: 24px; margin-inline: auto;",
+    "max-width: 1800px;",
+  ]);
+  expect(body).toMatch(/@media \(width > 2000px\)\s*\{\s*\.shell\s*\{\s*max-width: 1800px;/);
+  expect(body).toMatch(/\.auth-layout\s*\{\s*width: min\(420px, calc\(100% - 2rem\)\);\s*margin-inline: auto;/);
+});
+
+test("preserves the light and dark theme color tokens", async () => {
+  const { body } = await get("/assets/clarion.css");
+  const light = body.match(/^:root\s*\{([^}]+)\}/)?.[1] ?? "";
+  const dark = body.match(/^:root\[data-theme="dark"\]\s*\{([^}]+)\}/m)?.[1] ?? "";
+  const colors = (theme: string) => Object.fromEntries([...theme.matchAll(/--([\w-]+): (#[\da-f]+);/g)]
+    .map(([, name, value]) => [name, value]));
+  expect(colors(light)).toEqual({
+    background: "#fdf0d5", text: "#1c1917", muted: "#60544c", surface: "#fffdf9",
+    border: "#d7ccc1", "input-border": "#887568", accent: "#780000", "accent-text": "#ffffff",
+    "badge-ok-bg": "#e2f4e7", "badge-ok-text": "#215934", "badge-soon-bg": "#f9edcd", "badge-soon-text": "#684600",
+    "badge-failed-bg": "#fae5e2", "badge-failed-text": "#851e1e", "badge-neutral-bg": "#eee9e3",
+    "badge-neutral-text": "#4f453e", shadow: "#35201518",
+  });
+  expect(colors(dark)).toEqual({
+    background: "#1d1816", text: "#f6eee8", muted: "#c9b9ad", surface: "#28201d",
+    border: "#52443c", "input-border": "#a28778", accent: "#ff6b6b", "accent-text": "#2f0909",
+    "badge-ok-bg": "#233b2a", "badge-ok-text": "#a6e3b3", "badge-soon-bg": "#4a371c", "badge-soon-text": "#f9d58b",
+    "badge-failed-bg": "#482522", "badge-failed-text": "#ffb8ad", "badge-neutral-bg": "#40352f",
+    "badge-neutral-text": "#e5d5c9", shadow: "#00000042",
+  });
+  expect(light).toContain("--focus: var(--accent);");
+});
+
 test("serves shared JavaScript with known error messages and the existing auth endpoints", async () => {
   const script = await get("/assets/clarion.js");
   expect(script).toMatchObject({ status: 200, type: expect.stringMatching(/^(?:text|application)\/javascript\b/) });
