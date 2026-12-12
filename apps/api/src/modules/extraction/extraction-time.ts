@@ -1,6 +1,6 @@
 import { ClassifierError, type ExtractionResult } from "@clarion/ai";
 
-const defaultZone = "Asia/Kolkata";
+export const defaultZone = "Asia/Kolkata";
 const dayMs = 86_400_000;
 
 function zoneFormatter(timeZone: string): Intl.DateTimeFormat {
@@ -40,6 +40,10 @@ function localToUtc(value: string | null | undefined, formatter: Intl.DateTimeFo
     throw new ClassifierError("AI_INVALID_OUTPUT");
   }
   return new Date(matches[0]);
+}
+
+export function kolkataMidnightUtc(date: string): Date {
+  return localToUtc(`${date}T00:00`, zoneFormatter(defaultZone))!;
 }
 
 export function extractionReferenceTime(sentAt: Date): string {

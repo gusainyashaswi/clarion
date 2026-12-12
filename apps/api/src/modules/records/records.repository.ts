@@ -183,8 +183,8 @@ export function mergeActiveCorrections<T extends EventView | OpportunityView>(
 
 export async function readEvents({
   userId, now, timeScope, limit, includeDuplicates = false, includeReviewedDuplicates = false,
-  includeNotInterested = false, until = null,
-}: RecordQuery) {
+  includeNotInterested = false, until = null, calendarEnd = null,
+}: Omit<RecordQuery, "limit"> & { limit: number | null; calendarEnd?: Date | null }) {
   const { prisma } = await import("@clarion/database");
   const rows = await prisma.$queryRaw<ListedRecord<EventView>[]>`
     SELECT r.id, r.name, r.organizer, r.timezone_name AS "timezoneName", r.registration_url AS "registrationUrl",
@@ -204,10 +204,18 @@ export async function readEvents({
         OR (${timeScope}::text = 'upcoming' AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) >= ${now})
         OR (${timeScope}::text = 'past' AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) < ${now}))
       AND (${until}::timestamptz IS NULL OR COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) <= ${until})
+      AND (${calendarEnd}::timestamptz IS NULL OR (
+        r.interest = 'following'
+        AND COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at) < ${calendarEnd}
+      ))
     ORDER BY COALESCE((c.values->>'startsAt')::timestamptz, r.starts_at), r.id
     LIMIT ${limit}
   `;
   return rows.map(({ corrections, ...record }) => mergeActiveCorrections(record, corrections));
+}
+
+export function readCalendarEvents(userId: string, start: Date, end: Date) {
+  return readEvents({ userId, now: start, timeScope: "upcoming", limit: null, calendarEnd: end });
 }
 
 export async function readOpportunities({

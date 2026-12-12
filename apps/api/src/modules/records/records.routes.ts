@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { AppError } from "../../errors/app-error.js";
 import { requireSession } from "../auth/require-session.js";
 import {
-  applyReviewAction, getRecordCorrections, getRecordSource, listUpcomingEvents, listUpcomingOpportunities, listUpcomingRecords,
+  applyReviewAction, getRecordCorrections, getRecordSource, listEventCalendar, listUpcomingEvents, listUpcomingOpportunities, listUpcomingRecords,
   revertRecordCorrection, saveRecordCorrection, setRecordInterest,
 } from "./records.service.js";
 
@@ -16,6 +16,10 @@ recordsRouter.get("/events", async (request, response) => {
 
 recordsRouter.get("/opportunities", async (request, response) => {
   response.json({ opportunities: await listUpcomingOpportunities(response.locals.user.id, request.query) });
+});
+
+recordsRouter.get("/calendar", async (request, response) => {
+  response.json(await listEventCalendar(response.locals.user.id, request.query));
 });
 
 recordsRouter.get("/upcoming", async (request, response) => {
