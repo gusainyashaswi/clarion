@@ -289,39 +289,44 @@
       return run;
     }
 
-    async function pollRun(pageSignal, runId, previousId) {
+    async function pollRun(pageSignal) {
       const timeout = AbortSignal.timeout(pollLimitMs);
       const signal = AbortSignal.any([pageSignal, timeout]);
       try {
         while (!signal.aborted) {
-          await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+          await new Promise((resolve) => {
+            function stopWaiting() {
+              clearTimeout(timer);
+              signal.removeEventListener("abort", stopWaiting);
+              resolve();
+            }
+            const timer = setTimeout(stopWaiting, pollIntervalMs);
+            signal.addEventListener("abort", stopWaiting, { once: true });
+          });
           if (signal.aborted) break;
           const run = await refreshLastRun(signal, runStatus);
-          if (run === undefined) return false;
-          const observed = run && (runId ? run.id === runId : run.id !== previousId);
-          if (observed && run.status !== "running") {
+          if (run === undefined) break;
+          if (run && run.status !== "running") {
             runStatus.textContent = `Run finished: ${run.status}.`;
-            return true;
+            return;
           }
         }
       } catch {
         if (!signal.aborted) runStatus.textContent = fallback;
       }
       if (timeout.aborted && !pageSignal.aborted) {
-        runStatus.textContent = "Stopped checking after five minutes. Reload to see the latest run.";
+        runStatus.textContent = "Run is still going. Refresh to check its status.";
       }
-      return false;
     }
 
     async function loadStatus(signal) {
       runStatus.textContent = "";
       runButton.disabled = true;
-      let canStart = true;
       try {
         const run = await refreshLastRun(signal, runStatus);
         if (run?.status === "running") {
           runStatus.textContent = "A run is already in progress.";
-          canStart = await pollRun(signal, run.id);
+          await pollRun(signal);
         } else if (run === undefined && !signal.aborted) {
           pipelineSummary.replaceChildren(element("p", "The last run is unavailable."));
         }
@@ -331,7 +336,7 @@
           pipelineSummary.replaceChildren(element("p", "The last run is unavailable."));
         }
       } finally {
-        if (!signal.aborted) runButton.disabled = !canStart;
+        if (!signal.aborted) runButton.disabled = false;
       }
     }
 
@@ -340,25 +345,23 @@
       const { signal } = statusPage;
       runButton.disabled = true;
       runStatus.textContent = "";
-      let canStart = true;
       try {
         const response = await authRequest("/api/v1/pipeline/run", { method: "POST", signal });
         const body = await response.json().catch(() => null);
         if (signal.aborted) return;
-        if (response.status === 202 && body?.run?.id) {
-          runStatus.textContent = "Run started";
-          canStart = await pollRun(signal, body.run.id);
+        if (response.status === 202) {
+          runStatus.textContent = "Run started.";
+          await pollRun(signal);
         } else if (response.status === 409 && body?.error?.code === "PIPELINE_BUSY") {
           runStatus.textContent = "A run is already in progress.";
-          const run = await refreshLastRun(signal, runStatus);
-          canStart = run !== undefined && await pollRun(signal, run?.status === "running" ? run.id : null, run?.id);
+          await pollRun(signal);
         } else {
           runStatus.textContent = body?.error?.code ?? fallback;
         }
       } catch {
         if (!signal.aborted) runStatus.textContent = fallback;
       } finally {
-        if (!signal.aborted) runButton.disabled = !canStart;
+        if (!signal.aborted) runButton.disabled = false;
       }
     });
 

@@ -90,8 +90,28 @@ test("dashboard script uses the existing panel routes and defines safe polling b
   expect(body).toContain('answered ? "Answered" : "No answer"');
   expect(body).toContain("const pollIntervalMs = 5_000;");
   expect(body).toContain("const pollLimitMs = 5 * 60_000;");
-  expect(body).toContain("setTimeout(resolve, pollIntervalMs)");
+  expect(body).toContain("setTimeout(stopWaiting, pollIntervalMs)");
   expect(body).toContain("AbortSignal.timeout(pollLimitMs)");
+  expect(body).toContain("clearTimeout(timer)");
+  expect(body).toContain("Run is still going. Refresh to check its status.");
+});
+
+test("checks for an active run on page load without starting a new one", async () => {
+  const { body } = await get("/assets/clarion.js");
+  const loadStatus = body.slice(body.indexOf("async function loadStatus"), body.indexOf('runButton.addEventListener("click"'));
+  const pageShow = body.slice(body.indexOf('window.addEventListener("pageshow"'), body.indexOf('signOut.addEventListener("click"'));
+  expect(pageShow).toContain("void loadStatus(statusPage.signal)");
+  expect(loadStatus).toContain("await refreshLastRun(signal, runStatus)");
+  expect(loadStatus).toMatch(/run\?\.status === "running"[\s\S]*?await pollRun\(signal\)/);
+  expect(loadStatus + pageShow).not.toContain('"/api/v1/pipeline/run"');
+});
+
+test("disables Run now before posting and keeps it disabled while polling a busy run", async () => {
+  const { body } = await get("/assets/clarion.js");
+  const handler = body.slice(body.indexOf('runButton.addEventListener("click"'), body.indexOf('window.addEventListener("pagehide"'));
+  expect(handler).toMatch(/if \(runButton\.disabled\) return;[\s\S]*?runButton\.disabled = true;[\s\S]*?authRequest\("\/api\/v1\/pipeline\/run"/);
+  expect(handler).toMatch(/PIPELINE_BUSY"\) \{\s*runStatus\.textContent = "A run is already in progress\.";\s*await pollRun\(signal\);/);
+  expect(handler).toMatch(/finally \{\s*if \(!signal\.aborted\) runButton\.disabled = false;/);
 });
 
 test("dashboard styles use theme variables for color", async () => {
