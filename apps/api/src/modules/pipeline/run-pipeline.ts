@@ -73,7 +73,7 @@ export async function syncActiveAccounts(trigger: Trigger, now: Date, sync: type
   return countedOutcome(counts, counts.accounts, [...errorCodes]);
 }
 
-export async function syncActiveChatAccounts(now: Date, sync: typeof runChatSync = runChatSync): Promise<StepOutcome> {
+export async function syncActiveChatAccounts(trigger: Trigger, now: Date, sync: typeof runChatSync = runChatSync): Promise<StepOutcome> {
   const { prisma } = await import("@clarion/database");
   const accounts = await prisma.connectedAccount.findMany({
     where: { status: "active", provider: "chat", chatSpaceSelections: { some: { enabled: true } } },
@@ -84,7 +84,7 @@ export async function syncActiveChatAccounts(now: Date, sync: typeof runChatSync
   const errorCodes = new Set<string>();
   for (const { id: accountId, userId } of accounts) {
     try {
-      const run = await sync({ accountId, userId, now, trigger: "scheduled" });
+      const run = await sync({ accountId, userId, now, trigger });
       counts.synced++;
       counts.messagesFetched += run.messagesFetched;
       counts.messagesStored += run.messagesStored;
@@ -103,12 +103,9 @@ function realSteps(trigger: Trigger, now: Date): PipelineStep[] {
     const counts = await extractMessages({ extractor, kind });
     return countedOutcome(counts, counts.scanned, ["EXTRACTION_ITEMS_FAILED"]);
   }
-  const chatSteps: PipelineStep[] = trigger === "scheduled"
-    ? [{ name: "chatSync", run: () => syncActiveChatAccounts(now) }]
-    : [];
   return [
     { name: "sync", run: () => syncActiveAccounts(trigger, now) },
-    ...chatSteps,
+    { name: "chatSync", run: () => syncActiveChatAccounts(trigger, now) },
     { name: "classify", async run() {
       const counts = await classifyMessages({ classifier: createClassifier(loadEnv()) });
       return countedOutcome(counts, counts.scanned, ["CLASSIFICATION_ITEMS_FAILED"]);
@@ -142,68 +139,26 @@ export function pipelineCounts(steps: StepLog) {
   return Object.fromEntries(Object.entries(steps).map(([name, step]) => [name, step.counts]));
 }
 
-export async function runPipeline({
-  trigger, now, steps = realSteps(trigger, now),
-}: { trigger: Trigger; now: Date; steps?: readonly PipelineStep[] }): Promise<PipelineResult> {
+type PipelineInput = { trigger: Trigger; now: Date; userId?: string; steps?: readonly PipelineStep[] };
+type FinishedRun = Exclude<PipelineResult, { status: "skipped" }>;
+
+export async function preparePipeline({
+  trigger, now, userId, steps = realSteps(trigger, now),
+}: PipelineInput): Promise<PipelineResult | { status: "started"; runId: string; finish: () => Promise<FinishedRun> }> {
   const { prisma } = await import("@clarion/database").catch(() => {
     throw new PipelineInfrastructureError("database");
   });
   const runId = randomUUID();
   const lockedUntil = new Date(now.getTime() + leaseDurationMs);
   const outcomes: StepLog = {};
-  let stage: Stage = "lock";
-  let acquired = false;
-  let completed = false;
+  const identity = { id: runId, trigger, startedAt: now, userId };
 
-  try {
-    try {
-      const rows = await prisma.$queryRaw<{ key: string }[]>`
-        INSERT INTO pipeline_locks (key, locked_until) VALUES (${lockKey}, ${lockedUntil})
-        ON CONFLICT (key) DO UPDATE SET locked_until = EXCLUDED.locked_until
-        WHERE pipeline_locks.locked_until <= ${now}
-        RETURNING key
-      `;
-      acquired = rows.length > 0;
-      if (!acquired) return { trigger, status: "skipped", reason: "LOCK_HELD" };
+  async function releaseLock() {
+    // A process whose lease expired must never release its successor's lock.
+    await prisma.pipelineLock.deleteMany({ where: { key: lockKey, lockedUntil } });
+  }
 
-      stage = "runRow";
-      await prisma.pipelineRun.create({
-        data: { id: runId, trigger, status: "running", startedAt: now }, select: { id: true },
-      });
-      for (const step of steps) {
-        try {
-          outcomes[step.name] = safeStep(await step.run());
-        } catch (error) {
-          // Downstream stages can still process prior successful work.
-          const errorCode = safeErrorCode(error);
-          outcomes[step.name] = { status: "failed", counts: {}, errorCode, errorCodes: [errorCode] };
-        }
-      }
-      const failure = Object.values(outcomes).find((step) => step.status !== "succeeded");
-      const status = outcomes.sync?.status === "failed" && outcomes.classify?.status === "failed" ? "failed"
-        : failure ? "partial" : "succeeded";
-      const errorCode = failure?.errorCode ?? null;
-      await prisma.pipelineRun.update({
-        where: { id: runId },
-        data: { status, stepsJson: outcomes, finishedAt: new Date(), errorCode },
-      });
-      completed = true;
-      createLogger({ name: "pipeline" }, stderr).info({ runId, trigger, status, counts: pipelineCounts(outcomes) });
-      return { trigger, status, runId, steps: outcomes, errorCode };
-    } finally {
-      if (acquired) {
-        try {
-          // A process whose lease expired must never release its successor's lock.
-          await prisma.pipelineLock.deleteMany({ where: { key: lockKey, lockedUntil } });
-        } catch {
-          if (completed) {
-            stage = "lockRelease";
-            throw new PipelineInfrastructureError(stage);
-          }
-        }
-      }
-    }
-  } catch {
+  async function recordFailure(stage: Stage): Promise<FinishedRun> {
     const failure = new PipelineInfrastructureError(stage);
     outcomes[stage] = { status: "failed", counts: {}, errorCode: failure.code };
     const errorCode = Object.values(outcomes).find((step) => step.status !== "succeeded")?.errorCode ?? failure.code;
@@ -211,13 +166,78 @@ export async function runPipeline({
     try {
       await prisma.pipelineRun.upsert({
         where: { id: runId },
-        create: { ...data, id: runId, trigger, startedAt: now },
+        create: { ...identity, ...data },
         update: data,
       });
     } catch {
-      // If the database cannot accept the diagnostic, the caller still receives its safe stage and code.
       throw failure;
     }
     return { trigger, status: "failed", runId, steps: outcomes, errorCode };
   }
+
+  try {
+    const rows = await prisma.$queryRaw<{ key: string }[]>`
+      INSERT INTO pipeline_locks (key, locked_until) VALUES (${lockKey}, ${lockedUntil})
+      ON CONFLICT (key) DO UPDATE SET locked_until = EXCLUDED.locked_until
+      WHERE pipeline_locks.locked_until <= ${now}
+      RETURNING key
+    `;
+    if (!rows.length) return { trigger, status: "skipped", reason: "LOCK_HELD" };
+  } catch {
+    return recordFailure("lock");
+  }
+
+  try {
+    await prisma.pipelineRun.create({ data: { ...identity, status: "running" }, select: { id: true } });
+  } catch {
+    await releaseLock().catch(() => {}); // Preserve the original startup failure.
+    return recordFailure("runRow");
+  }
+
+  async function finish(): Promise<FinishedRun> {
+    let stage: Stage = "runRow";
+    let completed = false;
+    try {
+      try {
+        for (const step of steps) {
+          try {
+            outcomes[step.name] = safeStep(await step.run());
+          } catch (error) {
+            // Downstream stages can still process prior successful work.
+            const errorCode = safeErrorCode(error);
+            outcomes[step.name] = { status: "failed", counts: {}, errorCode, errorCodes: [errorCode] };
+          }
+        }
+        const failure = Object.values(outcomes).find((step) => step.status !== "succeeded");
+        const status = outcomes.sync?.status === "failed" && outcomes.classify?.status === "failed" ? "failed"
+          : failure ? "partial" : "succeeded";
+        const errorCode = failure?.errorCode ?? null;
+        await prisma.pipelineRun.update({
+          where: { id: runId },
+          data: { status, stepsJson: outcomes, finishedAt: new Date(), errorCode },
+        });
+        completed = true;
+        createLogger({ name: "pipeline" }, stderr).info({ runId, trigger, status, counts: pipelineCounts(outcomes) });
+        return { trigger, status, runId, steps: outcomes, errorCode };
+      } finally {
+        try {
+          await releaseLock();
+        } catch {
+          if (completed) {
+            stage = "lockRelease";
+            throw new PipelineInfrastructureError(stage);
+          }
+        }
+      }
+    } catch {
+      return recordFailure(stage);
+    }
+  }
+
+  return { status: "started", runId, finish };
+}
+
+export async function runPipeline(input: PipelineInput): Promise<PipelineResult> {
+  const prepared = await preparePipeline(input);
+  return prepared.status === "started" ? prepared.finish() : prepared;
 }
