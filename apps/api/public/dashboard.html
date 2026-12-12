@@ -54,6 +54,47 @@
         </div>
       </section>
     </div>
+    <div class="dashboard-tools" id="dashboard-tools" hidden>
+      <section class="card dashboard-tool" aria-labelledby="ask-heading">
+        <h2 id="ask-heading">Ask</h2>
+        <p>Ask a question about your messages and records.</p>
+        <form id="ask-form">
+          <label for="ask-question">Question</label>
+          <input id="ask-question" name="question" type="text" maxlength="500" required>
+          <label class="tool-checkbox"><input name="followUp" type="checkbox"> Follow-up to my last question</label>
+          <button class="primary" type="submit">Ask</button>
+        </form>
+        <div id="ask-answer" class="tool-output"><p>Ask a question to see an answer here.</p></div>
+      </section>
+      <section class="card dashboard-tool" aria-labelledby="search-heading">
+        <h2 id="search-heading">Search</h2>
+        <form id="search-form">
+          <label for="search-query">Search term</label>
+          <input id="search-query" name="q" type="search" maxlength="200" required>
+          <label for="search-source">Source</label>
+          <select id="search-source" name="source">
+            <option value="message">Messages</option>
+            <option value="event">Events</option>
+            <option value="opportunity">Opportunities</option>
+          </select>
+          <label class="tool-checkbox"><input name="includeDuplicates" type="checkbox"> Include hidden</label>
+          <button class="primary" type="submit">Search</button>
+        </form>
+        <div id="search-results" class="tool-output"><p>Enter a search term to find messages.</p></div>
+      </section>
+      <section class="card dashboard-tool dashboard-status" aria-labelledby="status-heading">
+        <h2 id="status-heading">Status</h2>
+        <h3>Last pipeline run</h3>
+        <div id="pipeline-summary"><p>Loading the last run.</p></div>
+        <h3>Google token status</h3>
+        <div id="token-summary"><p>Loading Google token status.</p></div>
+        <p id="token-warning" hidden>Reconnect on the developer page before the token expires, or the daily run will stop. <a href="/dev">Open developer page</a></p>
+        <div class="dashboard-toolbar run-toolbar">
+          <button id="run-now" class="primary" type="button" disabled>Run now</button>
+          <p id="run-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </div>
   </main>
 </body>
 </html>

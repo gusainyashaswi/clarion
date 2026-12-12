@@ -107,6 +107,26 @@
     const calendarEmpty = document.querySelector("#calendar-empty");
     const previous = document.querySelector("#calendar-previous");
     const next = document.querySelector("#calendar-next");
+    const dashboardTools = document.querySelector("#dashboard-tools");
+    const askForm = document.querySelector("#ask-form");
+    const answerArea = document.querySelector("#ask-answer");
+    const searchForm = document.querySelector("#search-form");
+    const searchArea = document.querySelector("#search-results");
+    const pipelineSummary = document.querySelector("#pipeline-summary");
+    const tokenSummary = document.querySelector("#token-summary");
+    const tokenWarning = document.querySelector("#token-warning");
+    const runButton = document.querySelector("#run-now");
+    const runStatus = document.querySelector("#run-status");
+    const pollIntervalMs = 5_000;
+    const pollLimitMs = 5 * 60_000;
+    const noAnswerReasons = new Map([
+      ["NO_ROUTE", "Try asking about a specific message, event, or opportunity."],
+      ["NO_RESULTS", "No matching messages or records were found."],
+      ["MODEL_DECLINED", "The available sources did not support an answer."],
+      ["CITATION_REJECTED", "The answer could not be verified against its sources."],
+      ["NO_MEMORY", "Ask a new question before following up."],
+      ["MEMORY_EXHAUSTED", "Start a new question to continue."],
+    ]);
     const timeZone = "Asia/Kolkata";
     const localMonth = new Intl.DateTimeFormat("en-CA", {
       timeZone, year: "numeric", month: "2-digit",
@@ -123,6 +143,7 @@
     let month;
     let upcomingRequest;
     let calendarRequest;
+    let statusPage;
 
     function element(tag, value, className) {
       const node = document.createElement(tag);
@@ -130,6 +151,218 @@
       if (className) node.className = className;
       return node;
     }
+
+    function formatDate(value, dateOnly = false) {
+      const date = new Date(value);
+      return dateOnly ? dateLabel.format(date) : `${dateLabel.format(date)}, ${timeLabel.format(date)} IST`;
+    }
+
+    async function reportCode(response, target, body) {
+      const errorBody = body ?? await response.json().catch(() => null);
+      target.textContent = errorBody?.error?.code ?? fallback;
+    }
+
+    function renderAnswer(result) {
+      const answered = result.outcome === "answered";
+      answerArea.replaceChildren(element("p", answered ? "Answered" : "No answer", `badge ${answered ? "ok" : "neutral"}`));
+      if (!answered) {
+        const reason = noAnswerReasons.get(result.reason);
+        if (reason) answerArea.append(element("p", reason));
+        return;
+      }
+      for (const { text, citations } of result.sentences) {
+        const sentence = element("p", text);
+        for (const id of citations) sentence.append(element("small", id));
+        answerArea.append(sentence);
+      }
+      const sources = element("ul", undefined, "tool-results");
+      for (const source of result.sources) {
+        const item = element("li");
+        const kind = { message: "Message", event: "Event", opportunity: "Opportunity" }[source.kind];
+        item.append(element("span", kind, "badge neutral"), element("small", source.id));
+        item.append(element("p", source.kind === "message" ? source.subject || "No subject" : source.name));
+        if (source.sentAt) item.append(element("p", formatDate(source.sentAt)));
+        if (source.excerpt) item.append(element("p", source.excerpt));
+        if (source.startsAt) item.append(element("p", formatDate(source.startsAt)));
+        if (source.location) item.append(element("p", source.location));
+        if (source.deadline) item.append(element("p", formatDate(source.deadline, source.deadlineKind === "date")));
+        sources.append(item);
+      }
+      answerArea.append(element("h3", "Sources"), sources);
+    }
+
+    function renderSearch({ results }) {
+      if (!results.length) {
+        searchArea.replaceChildren(element("p", "0 results"), element("p", "No messages match that search."));
+        return;
+      }
+      const list = element("ul", undefined, "tool-results");
+      for (const result of results) {
+        const item = element("li");
+        const chat = result.source.kind === "chat";
+        item.append(element("h3", result.subject || "No subject"), element("span", chat ? "Chat" : "Gmail", "badge neutral"));
+        if (chat && result.source.spaceName) item.append(element("small", result.source.spaceName));
+        item.append(element("p", formatDate(result.sentAt)));
+        if (result.sender) item.append(element("p", result.sender));
+        item.append(element("p", result.excerpt));
+        list.append(item);
+      }
+      searchArea.replaceChildren(element("p", `${results.length} ${results.length === 1 ? "result" : "results"}`), list);
+    }
+
+    function bindPanelForm(form, makeRequest, render) {
+      const button = form.querySelector('button[type="submit"]');
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (button.disabled) return;
+        button.disabled = true;
+        status.textContent = "";
+        try {
+          const response = await makeRequest(new FormData(form));
+          if (response.ok) render(await response.json());
+          else await reportCode(response, status);
+        } catch {
+          status.textContent = fallback;
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
+
+    bindPanelForm(askForm, (fields) => authRequest("/api/v1/assistant/answer", {
+      method: "POST", fields: { question: fields.get("question").trim(), followUp: fields.has("followUp") },
+    }), renderAnswer);
+    bindPanelForm(searchForm, (fields) => {
+      const query = new URLSearchParams({
+        q: fields.get("q").trim(), source: fields.get("source"), includeDuplicates: String(fields.has("includeDuplicates")),
+      });
+      return authRequest(`/api/v1/search?${query}`);
+    }, renderSearch);
+
+    async function refreshTokenStatus(signal) {
+      try {
+        const response = await authRequest("/api/v1/accounts/token-status", { signal });
+        if (!response.ok) {
+          await reportCode(response, status);
+          tokenSummary.replaceChildren(element("p", "Google token status is unavailable."));
+          return;
+        }
+        const { accounts } = await response.json();
+        if (signal.aborted) return;
+        tokenSummary.replaceChildren(...accounts.map(({ provider, state, daysRemaining }) => {
+          const line = element("p", provider === "gmail" ? "Gmail " : "Google Chat ");
+          line.append(element("span", state, `badge ${["ok", "soon", "expired"].includes(state) ? state : "neutral"}`));
+          line.append(element("span", daysRemaining === null ? " · Days remaining unknown" : ` · ${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} remaining`));
+          return line;
+        }));
+        if (!accounts.length) tokenSummary.append(element("p", "No Google accounts connected."));
+        tokenWarning.hidden = !accounts.some(({ state }) => state === "soon" || state === "expired");
+      } catch {
+        if (signal.aborted) return;
+        status.textContent = fallback;
+        tokenSummary.replaceChildren(element("p", "Google token status is unavailable."));
+      }
+    }
+
+    async function refreshLastRun(signal, errorTarget) {
+      const response = await authRequest("/api/v1/pipeline/last-run", { signal });
+      if (!response.ok) {
+        if (!signal.aborted) await reportCode(response, errorTarget);
+        return undefined;
+      }
+      const { run } = await response.json();
+      if (signal.aborted) return undefined;
+      if (!run) {
+        pipelineSummary.replaceChildren(element("p", "No runs yet."));
+        return null;
+      }
+      const state = { succeeded: "ok", partial: "soon", failed: "failed" }[run.status] ?? "neutral";
+      const line = element("p", `${run.trigger} · `);
+      line.append(element("span", run.status, `badge ${state}`));
+      if (run.finishedAt) line.append(element("span", ` · Finished ${formatDate(run.finishedAt)}`));
+      const steps = Object.entries(run.steps).map(([name, { status: stepStatus, counts }]) => {
+        const label = name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+        const values = Object.entries(counts).map(([count, value]) => `${count}: ${value}`).join(", ");
+        return element("p", `${label} · ${stepStatus}${values ? ` · ${values}` : ""}`);
+      });
+      pipelineSummary.replaceChildren(line, ...steps);
+      return run;
+    }
+
+    async function pollRun(pageSignal, runId, previousId) {
+      const timeout = AbortSignal.timeout(pollLimitMs);
+      const signal = AbortSignal.any([pageSignal, timeout]);
+      try {
+        while (!signal.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+          if (signal.aborted) break;
+          const run = await refreshLastRun(signal, runStatus);
+          if (run === undefined) return false;
+          const observed = run && (runId ? run.id === runId : run.id !== previousId);
+          if (observed && run.status !== "running") {
+            runStatus.textContent = `Run finished: ${run.status}.`;
+            return true;
+          }
+        }
+      } catch {
+        if (!signal.aborted) runStatus.textContent = fallback;
+      }
+      if (timeout.aborted && !pageSignal.aborted) {
+        runStatus.textContent = "Stopped checking after five minutes. Reload to see the latest run.";
+      }
+      return false;
+    }
+
+    async function loadStatus(signal) {
+      runStatus.textContent = "";
+      runButton.disabled = true;
+      let canStart = true;
+      try {
+        const run = await refreshLastRun(signal, runStatus);
+        if (run?.status === "running") {
+          runStatus.textContent = "A run is already in progress.";
+          canStart = await pollRun(signal, run.id);
+        } else if (run === undefined && !signal.aborted) {
+          pipelineSummary.replaceChildren(element("p", "The last run is unavailable."));
+        }
+      } catch {
+        if (!signal.aborted) {
+          runStatus.textContent = fallback;
+          pipelineSummary.replaceChildren(element("p", "The last run is unavailable."));
+        }
+      } finally {
+        if (!signal.aborted) runButton.disabled = !canStart;
+      }
+    }
+
+    runButton.addEventListener("click", async () => {
+      if (runButton.disabled) return;
+      const { signal } = statusPage;
+      runButton.disabled = true;
+      runStatus.textContent = "";
+      let canStart = true;
+      try {
+        const response = await authRequest("/api/v1/pipeline/run", { method: "POST", signal });
+        const body = await response.json().catch(() => null);
+        if (signal.aborted) return;
+        if (response.status === 202 && body?.run?.id) {
+          runStatus.textContent = "Run started";
+          canStart = await pollRun(signal, body.run.id);
+        } else if (response.status === 409 && body?.error?.code === "PIPELINE_BUSY") {
+          runStatus.textContent = "A run is already in progress.";
+          const run = await refreshLastRun(signal, runStatus);
+          canStart = run !== undefined && await pollRun(signal, run?.status === "running" ? run.id : null, run?.id);
+        } else {
+          runStatus.textContent = body?.error?.code ?? fallback;
+        }
+      } catch {
+        if (!signal.aborted) runStatus.textContent = fallback;
+      } finally {
+        if (!signal.aborted) runButton.disabled = !canStart;
+      }
+    });
+
+    window.addEventListener("pagehide", () => statusPage?.abort());
 
     async function loadRecords(path, signal) {
       try {
@@ -272,6 +505,7 @@
     window.addEventListener("pageshow", async () => {
       session.hidden = true;
       panels.hidden = true;
+      dashboardTools.hidden = true;
       email.textContent = "";
       status.textContent = "";
       try {
@@ -288,6 +522,11 @@
         email.textContent = user.email;
         session.hidden = false;
         panels.hidden = false;
+        dashboardTools.hidden = false;
+        statusPage?.abort();
+        statusPage = new AbortController();
+        void loadStatus(statusPage.signal);
+        void refreshTokenStatus(statusPage.signal);
         const parts = localMonth.formatToParts(new Date());
         const year = Number(parts.find(({ type }) => type === "year").value);
         const monthNumber = Number(parts.find(({ type }) => type === "month").value);
