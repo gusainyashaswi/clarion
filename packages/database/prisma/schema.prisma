@@ -240,6 +240,12 @@ enum RecordReviewStatus {
   dismissed
 }
 
+enum RecordInterest {
+  none
+  following
+  not_interested
+}
+
 model EventRecord {
   id                       String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId                   String               @map("user_id") @db.Uuid
@@ -254,6 +260,7 @@ model EventRecord {
   registrationDeadline     DateTime?            @map("registration_deadline") @db.Timestamptz(3)
   registrationUrl          String?              @map("registration_url")
   reviewStatus             RecordReviewStatus   @default(ok) @map("review_status")
+  interest                 RecordInterest       @default(none)
   possibleDuplicateOfId    String?              @map("possible_duplicate_of_id") @db.Uuid
   createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -282,6 +289,7 @@ model OpportunityRecord {
   timezoneName             String?              @map("timezone_name")
   registrationUrl          String?              @map("registration_url")
   reviewStatus             RecordReviewStatus   @default(ok) @map("review_status")
+  interest                 RecordInterest       @default(none)
   possibleDuplicateOfId    String?              @map("possible_duplicate_of_id") @db.Uuid
   createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)

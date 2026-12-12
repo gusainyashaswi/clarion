@@ -134,7 +134,7 @@ test("includes both boundaries and excludes expired, distant, and foreign events
   await other.event(at(1));
   const result = await request(remindersPath, owner.cookie);
   expect(result).toEqual({ status: 200, body: { items: [opening, closing].map(({ id, startsAt }) => ({
-    kind: "event", id, name, time: startsAt.toISOString(), deadlineKind: "timestamp", registrationUrl: url, reviewStatus: "ok",
+    kind: "event", id, name, time: startsAt.toISOString(), deadlineKind: "timestamp", registrationUrl: url, reviewStatus: "ok", interest: "none",
   })) } });
 });
 
@@ -149,7 +149,7 @@ test("sorts timed and date-only deadlines using the Kolkata end of day", async (
   const { body } = await request(remindersPath, owner.cookie);
   expect(body.items.map(({ id }: { id: string }) => id)).toEqual([timed.id, today.id, event.id]);
   expect(body.items[1]).toEqual({
-    id: today.id, kind: "opportunity", name, reviewStatus: "ok", deadlineKind: "date", time: "2060-12-07", registrationUrl: url,
+    id: today.id, kind: "opportunity", name, reviewStatus: "ok", interest: "none", deadlineKind: "date", time: "2060-12-07", registrationUrl: url,
   });
   expect((await request(remindersPath + "?limit=1", owner.cookie)).body.items).toHaveLength(1);
 });
