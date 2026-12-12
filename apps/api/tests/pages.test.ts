@@ -58,7 +58,40 @@ test("shows upcoming controls and a Monday-first calendar on the dashboard", asy
   ]);
   expect(body).toContain("Nothing due in the next 48 hours.");
   expect(body).toContain("No followed events this month.");
-  expect(body).not.toMatch(/<h[1-6]\b[^>]*>\s*(Ask|Search|Status)\b/i);
+});
+
+test("places Ask, Search, and Status below Upcoming and Calendar with labelled controls", async () => {
+  const { body } = await get("/dashboard");
+  expect([...body.matchAll(/<h2\b[^>]*>([^<]+)<\/h2>/g)].map((match) => match[1])).toEqual([
+    "Upcoming", "Calendar", "Ask", "Search", "Status",
+  ]);
+  expect(body).toContain('<input id="ask-question" name="question" type="text" maxlength="500" required>');
+  expect(body).toContain('<input name="followUp" type="checkbox"> Follow-up to my last question');
+  expect(body).toContain('<select id="search-source" name="source">');
+  expect([...body.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map(([, value, label]) => [value, label])).toEqual([
+    ["message", "Messages"], ["event", "Events"], ["opportunity", "Opportunities"],
+  ]);
+  expect(body).toContain('<input name="includeDuplicates" type="checkbox"> Include hidden');
+  expect(body).toMatch(/<button id="run-now"[^>]*>Run now<\/button>/);
+  expect(body).toContain('id="run-status" role="status" aria-live="polite"');
+  expect(body).toContain('href="/dev"');
+});
+
+test("dashboard script uses the existing panel routes and defines safe polling bounds and answer reasons", async () => {
+  const { body } = await get("/assets/clarion.js");
+  for (const route of ["/api/v1/assistant/answer", "/api/v1/search?", "/api/v1/pipeline/last-run",
+    "/api/v1/pipeline/run", "/api/v1/accounts/token-status"]) {
+    expect(body).toContain(route);
+  }
+  const reasons = body.match(/const noAnswerReasons = new Map\(\[([\s\S]*?)\]\);/)?.[1] ?? "";
+  expect([...reasons.matchAll(/\["([A-Z_]+)", /g)].map(([, code]) => code)).toEqual([
+    "NO_ROUTE", "NO_RESULTS", "MODEL_DECLINED", "CITATION_REJECTED", "NO_MEMORY", "MEMORY_EXHAUSTED",
+  ]);
+  expect(body).toContain('answered ? "Answered" : "No answer"');
+  expect(body).toContain("const pollIntervalMs = 5_000;");
+  expect(body).toContain("const pollLimitMs = 5 * 60_000;");
+  expect(body).toContain("setTimeout(resolve, pollIntervalMs)");
+  expect(body).toContain("AbortSignal.timeout(pollLimitMs)");
 });
 
 test("dashboard styles use theme variables for color", async () => {
